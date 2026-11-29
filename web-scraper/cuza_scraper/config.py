@@ -9,7 +9,6 @@ WEB_SCRAPER_DIR = Path(__file__).resolve().parent.parent
 DEFAULT_WORKER_URL = "https://api.my-lab.ro"
 DEFAULT_FILES_DIR = WEB_SCRAPER_DIR / "files"
 DEFAULT_TEMP_DIR = WEB_SCRAPER_DIR / "temp"
-DEFAULT_STATE_PATH = WEB_SCRAPER_DIR / "seen_urls.txt"
 DEFAULT_CACHE_STATE_PATH = WEB_SCRAPER_DIR / ".cache" / "seen_urls.txt"
 
 

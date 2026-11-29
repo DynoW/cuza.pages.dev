@@ -82,32 +82,16 @@ class FileSeenState:
 
 
 class WorkerSeenState:
-    """Seen URLs stored in R2 via GET/PUT /state/seen-urls.
+    """Seen URLs stored in R2 via GET/PUT /state/seen-urls."""
 
-    When the worker state is empty and `seed_file` exists, the file is used as
-    a one-time migration source. This lets the first run after deployment keep
-    the old history instead of re-uploading everything.
-    """
-
-    def __init__(
-        self, client: WorkerClient, seed_file: Path | None = None
-    ) -> None:
+    def __init__(self, client: WorkerClient) -> None:
         self.client = client
-        self.seed_file = seed_file
         self.urls: set[str] = set()
         self._keys: set[str] = set()
         self._dirty = False
 
     def load(self) -> None:
         self.urls = set(self.client.get_seen_urls())
-
-        if not self.urls and self.seed_file and self.seed_file.exists():
-            seed = FileSeenState(self.seed_file)
-            seed.load()
-            if seed.urls:
-                self.urls = set(seed.urls)
-                self._dirty = True
-
         self._keys = {normalize_url(url) for url in self.urls}
 
     def is_seen(self, url: str) -> bool:

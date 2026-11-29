@@ -11,13 +11,9 @@ import os
 import re
 from dataclasses import dataclass
 from datetime import datetime
-from typing import TYPE_CHECKING
 from urllib.parse import urljoin, urlparse
 
 import requests
-
-if TYPE_CHECKING:
-    from .worker import WorkerClient
 
 logger = logging.getLogger(__name__)
 
@@ -46,32 +42,6 @@ class Archive:
 def normalize_url(url: str) -> str:
     """Return a scheme-independent key for a source URL."""
     return url.split("://", 1)[-1].rstrip("/")
-
-
-def _fetch_page_via_worker(
-    worker: "WorkerClient", url: str
-) -> tuple[str, str]:
-    try:
-        response = worker.fetch_source(url)
-        if response.ok:
-            return response.text, url
-
-        if url.startswith("https://"):
-            http_url = url.replace("https://", "http://", 1)
-            response = worker.fetch_source(http_url)
-            if response.ok:
-                logger.debug("Proxy HTTPS failed, using HTTP: %s", http_url)
-                return response.text, http_url
-
-        logger.warning(
-            "Worker proxy could not fetch %s (HTTP %s)",
-            url,
-            response.status_code,
-        )
-    except requests.RequestException as error:
-        logger.warning("Worker proxy error for %s: %s", url, error)
-
-    return "", url
 
 
 def source_urls(
@@ -103,21 +73,11 @@ def source_urls(
     ]
 
 
-def fetch_page(
-    session: requests.Session,
-    url: str,
-    worker: "WorkerClient | None" = None,
-) -> tuple[str, str]:
+def fetch_page(session: requests.Session, url: str) -> tuple[str, str]:
     """Fetch a source page, falling back to HTTP when HTTPS fails.
-
-    When `worker` is set, requests go through the worker's /fetch proxy because
-    GitHub Actions runners cannot reach subiecte.edu.ro directly.
 
     Returns (html, actual_url). An empty HTML string means the page failed.
     """
-    if worker is not None:
-        return _fetch_page_via_worker(worker, url)
-
     headers = {"User-Agent": USER_AGENT}
 
     try:
@@ -207,7 +167,6 @@ def discover_archives(
     *,
     force_archive: bool | None = None,
     now_year: int | None = None,
-    worker: "WorkerClient | None" = None,
 ) -> list[Archive]:
     """Fetch all source pages for a year and return unique archives."""
     archives: list[Archive] = []
@@ -216,7 +175,7 @@ def discover_archives(
     for page_url in source_urls(
         year, force_archive=force_archive, now_year=now_year
     ):
-        html, actual_url = fetch_page(session, page_url, worker=worker)
+        html, actual_url = fetch_page(session, page_url)
         if not html:
             continue
 

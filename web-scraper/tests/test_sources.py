@@ -21,14 +21,6 @@ class FakeResponse:
         self.text = text
         self.status = status
 
-    @property
-    def ok(self) -> bool:
-        return 200 <= self.status < 400
-
-    @property
-    def status_code(self) -> int:
-        return self.status
-
     def raise_for_status(self) -> None:
         if self.status >= 400:
             raise requests.HTTPError(f"HTTP {self.status}")
@@ -40,43 +32,6 @@ class FakeSession:
 
     def get(self, url: str, **kwargs) -> FakeResponse:
         return self.handler(url)
-
-
-class FakeWorker:
-    def __init__(self, responses: dict[str, FakeResponse]) -> None:
-        self.responses = responses
-
-    def fetch_source(self, url: str, stream: bool = False) -> FakeResponse:
-        return self.responses.get(url, FakeResponse("", 404))
-
-
-class ProxyFetchTests(unittest.TestCase):
-    def test_fetch_page_uses_worker_proxy(self) -> None:
-        worker = FakeWorker(
-            {"https://example.com/page": FakeResponse("<html>proxy</html>")}
-        )
-        html, actual = fetch_page(
-            FakeSession(lambda url: FakeResponse("direct")),
-            "https://example.com/page",
-            worker=worker,
-        )
-        self.assertEqual(html, "<html>proxy</html>")
-        self.assertEqual(actual, "https://example.com/page")
-
-    def test_proxy_falls_back_to_http(self) -> None:
-        worker = FakeWorker(
-            {
-                "https://example.com/page": FakeResponse("", 404),
-                "http://example.com/page": FakeResponse("<html>http</html>"),
-            }
-        )
-        html, actual = fetch_page(
-            FakeSession(lambda url: FakeResponse("direct")),
-            "https://example.com/page",
-            worker=worker,
-        )
-        self.assertEqual(html, "<html>http</html>")
-        self.assertEqual(actual, "http://example.com/page")
 
 
 class UrlTests(unittest.TestCase):
