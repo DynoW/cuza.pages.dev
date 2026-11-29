@@ -111,6 +111,13 @@ message if a route is missing.
 The worker secrets persist across `wrangler deploy`; they are not in
 `wrangler.toml`.
 
+## Open Graph images
+
+The 1200×630 social cards are static files in `public/open-graph/`:
+`index.png` for the home page and `<subject>/<page>.png` for every other page.
+`src/config/seo.ts` builds the URLs. When a new subject/page appears, add a
+matching PNG; there is no build-time image generator.
+
 ## Backups
 
 R2 is the source of truth for PDFs and state. Keep the `old` branch until its
