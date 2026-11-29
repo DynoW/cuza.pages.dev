@@ -15,8 +15,13 @@ python -m cuza_scraper --help
 # Show what is new without downloading or uploading anything
 python -m cuza_scraper scrape --dry-run
 
-# Upload new archives to R2 and rebuild the site
+# Upload new archives to R2 and rebuild the site (direct network)
 python -m cuza_scraper scrape --upload --deploy
+
+# Same, but fetch the source through the worker /fetch proxy.
+# GitHub Actions runners cannot reach subiecte.edu.ro directly, so the
+# scheduled workflow uses this form.
+python -m cuza_scraper scrape --upload --deploy --via-worker
 
 # Local save mode (writes to web-scraper/files by default)
 python -m cuza_scraper scrape --year 2026 2027
@@ -36,6 +41,10 @@ python -m cuza_scraper state export --file seen_urls.backup.txt
 
 `scrape` defaults to the current and next year. Support for the next year's
 model papers matters: they are published in the autumn before the exam year.
+
+`--via-worker` sends page and ZIP requests through the worker's authenticated,
+allowlisted `/fetch` route. Use it whenever the machine running the scraper
+cannot reach `subiecte.edu.ro` directly (notably GitHub-hosted runners).
 
 ## Configuration
 

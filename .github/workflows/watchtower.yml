@@ -145,7 +145,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          args=(scrape --upload)
+          args=(scrape --upload --via-worker)
 
           if [ -n "${YEARS_INPUT//[[:space:]]/}" ]; then
             read -r -a years <<< "$YEARS_INPUT"

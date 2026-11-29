@@ -107,6 +107,7 @@ def cmd_scrape(args: argparse.Namespace) -> int:
             upload=args.upload,
             dry_run=args.dry_run,
             force_archive=force_archive,
+            via_worker=args.via_worker,
             files_dir=args.files_dir,
         ).run()
 
@@ -278,10 +279,15 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     else:
         print("State:     skipped (no password)")
 
+    if args.via_worker and not client.password:
+        failures += 1
+        print("Proxy:     FAILED (--via-worker requires a password)")
+
+    worker = client if args.via_worker else None
     current_year = datetime.now().year
     for year in (current_year, current_year + 1):
         for page in source_urls(year):
-            html, _ = fetch_page(client.session, page)
+            html, _ = fetch_page(client.session, page, worker=worker)
             if html:
                 print(f"Source:    OK   {page}")
             else:
@@ -368,6 +374,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="Archive subdomain: auto (past years only), force, or no.",
     )
     scrape.add_argument(
+        "--via-worker",
+        action="store_true",
+        help=(
+            "Fetch source pages and ZIPs through the worker /fetch proxy "
+            "(use this on GitHub Actions)."
+        ),
+    )
+    scrape.add_argument(
         "--state",
         choices=("auto", "file", "worker"),
         default="auto",
@@ -451,6 +465,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     doctor = subparsers.add_parser(
         "doctor", help="Check the worker, source pages, and configuration."
+    )
+    doctor.add_argument(
+        "--via-worker",
+        action="store_true",
+        help="Check source pages through the worker /fetch proxy.",
     )
     _add_worker_args(doctor)
     doctor.set_defaults(func=cmd_doctor)

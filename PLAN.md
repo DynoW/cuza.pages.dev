@@ -360,6 +360,10 @@ These are the irreducible external tasks; everything else should be automated:
 - **CI and the live API:** the site build needs `/structure`. This is
   intentional; the health check makes an outage visible. Do not replace it with
   a stale fixture.
+- **Source blocks GitHub runners:** the first GitHub Actions scrape timed out
+  connecting to `subiecte.edu.ro`. The worker `/fetch` proxy solves it without a
+  new service; the workflow uses `--via-worker`. Keep `/fetch` authenticated and
+  host-allowlisted.
 
 ## 11. First three actions
 

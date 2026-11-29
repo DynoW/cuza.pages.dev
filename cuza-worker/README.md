@@ -18,6 +18,16 @@ GET /recent-changes?limit=20
 Returns the latest uploaded files (newest first) from both `/upload` and `/upload-batch`.
 `limit` is optional and clamped between 1 and 100.
 
+Source proxy
+
+```txt
+GET /fetch?url=https://subiecte.edu.ro/...
+```
+
+Authenticated, allowlisted to `subiecte.edu.ro` and `subiecte<year>.edu.ro`.
+The scraper uses it from GitHub Actions, whose runners cannot reach the source
+directly. It streams the upstream response and preserves the status code.
+
 Seen-URL state
 
 ```txt
