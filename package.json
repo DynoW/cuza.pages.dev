@@ -10,6 +10,7 @@
     "build": "astro build",
     "preview": "astro preview --host",
     "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "check": "astro check .",
@@ -31,12 +32,14 @@
     "tailwindcss": "^4.3.3"
   },
   "devDependencies": {
+    "@astrojs/check": "^0.9.10",
     "@cloudflare/workers-types": "^5.20260722.1",
     "@typescript-eslint/parser": "^8.65.0",
     "eslint": "^10.7.0",
     "eslint-plugin-astro": "^3.0.1",
     "prettier": "^3.9.6",
     "prettier-plugin-astro": "^0.14.1",
+    "typescript": "^6.0.3",
     "vite": "^8.1.5"
   },
   "packageManager": "pnpm@11.24.0"

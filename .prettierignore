@@ -1,0 +1,11 @@
+dist/
+.astro/
+node_modules/
+pnpm-lock.yaml
+.wrangler/
+.kilo/
+coverage/
+web-scraper/venv/
+web-scraper/files*
+web-scraper/temp/
+web-scraper/.cache/

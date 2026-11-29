@@ -29,10 +29,23 @@ app.use(
   '*',
   cors({
     origin: (origin) => {
-      const allowed = ['https://cuza.pages.dev', 'https://dev.cuza.pages.dev'];
-      return allowed.includes(origin) ? origin : null;
+      if (!origin) return null;
+      if (origin === 'http://localhost:4321') return origin;
+      if (origin === 'http://127.0.0.1:4321') return origin;
+
+      try {
+        const url = new URL(origin);
+        const isProductionPreview =
+          url.protocol === 'https:' &&
+          (url.hostname === 'cuza.pages.dev' ||
+            url.hostname.endsWith('.cuza.pages.dev'));
+
+        return isProductionPreview ? origin : null;
+      } catch {
+        return null;
+      }
     },
-    allowMethods: ['GET', 'POST', 'DELETE', 'OPTIONS'],
+    allowMethods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
     allowHeaders: ['Content-Type', 'Authorization'],
     exposeHeaders: ['Content-Length'],
     maxAge: 600,

@@ -1,42 +1,205 @@
-# name: Fetch Bac PDFs
+name: Scrape PDFs
 
-# on:
-#   schedule:
-#     # Runs at 15:05 Europe/Bucharest (12:05 UTC), on Weekdays only for March, May, June, August.
-#     - cron: '5 12 * 3,5,6,7,8,11 1-5'
-#   workflow_dispatch: {}
+# Watchtower: fetches new baccalaureate papers from subiecte.edu.ro, uploads
+# them to R2 through the worker, records the processed URLs, and asks
+# Cloudflare Pages to rebuild the site.
+#
+# Scheduled workflows only run from the repository's default branch (main).
+# Manual runs are intentionally restricted to main as well: they write to the
+# production R2 bucket and index.
 
-# jobs:
-#   fetch-and-upload:
-#     runs-on: ubuntu-latest
+on:
+  schedule:
+    # Monthly heartbeat (1st, 06:17 UTC). GitHub disables scheduled workflows
+    # after 60 days without repository activity, so this keeps the schedule
+    # alive during the quiet winter months.
+    - cron: '17 6 1 * *'
+    # Daily during months when papers are published. 12:05 UTC is 15:05 in
+    # Bucharest during summer time and 14:05 during winter time.
+    - cron: '5 12 * 3,5,6,7,8,9,10,11,12 1-5'
+    # Extra morning run during the main exam season (10:05 Bucharest, EEST).
+    - cron: '5 7 * 6,7,8 1-5'
 
-#     permissions:
-#       contents: write
+  workflow_dispatch:
+    inputs:
+      years:
+        description: 'Years to scrape, space separated (blank = current + next year)'
+        required: false
+        default: ''
+      force_archive:
+        description: 'Force archive subdomain (subiecte{year}.edu.ro)'
+        type: boolean
+        default: false
+      no_archive:
+        description: 'Force main domain (subiecte.edu.ro, no archive subdomain)'
+        type: boolean
+        default: false
+      deploy:
+        description: 'Trigger a Cloudflare Pages deploy when new PDFs were uploaded'
+        type: boolean
+        default: true
 
-#     steps:
-#       - name: Checkout repository
-#         uses: actions/checkout@v4
-#         with:
-#           sparse-checkout: web-scraper
+permissions:
+  contents: read
 
-#       - name: Set up Python
-#         uses: actions/setup-python@v4
-#         with:
-#           python-version: '3.12'
+concurrency:
+  group: scrape-pdfs
+  cancel-in-progress: false
 
-#       - name: Install dependencies
-#         run: pip install requests
+jobs:
+  scrape:
+    name: Fetch, upload and deploy
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
 
-#       - name: Run Fetch Script
-#         env:
-#           PUBLIC_WORKER_URL: ${{ variables.PUBLIC_WORKER_URL }}
-#           UPLOAD_PASSWORD: ${{ secrets.UPLOAD_PASSWORD }}
-#         run: python web-scraper/main.py -u
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: main
 
-#       - name: Commit seen_urls changes
-#         uses: stefanzweifel/git-auto-commit-action@v5
-#         with:
-#           commit_message: "🤖 Auto-fetch: Update seen_urls"
-#           file_pattern: 'web-scraper/seen_urls.txt'
-#           skip_dirty_check: false
-#           create_branch: false
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version-file: '.python-version'
+          cache: pip
+          cache-dependency-path: web-scraper/requirements.txt
+
+      - name: Install scraper dependencies
+        working-directory: web-scraper
+        run: python -m pip install -r requirements.txt
+
+      - name: Check configuration
+        env:
+          PUBLIC_WORKER_URL: ${{ vars.PUBLIC_WORKER_URL || 'https://api.my-lab.ro' }}
+          UPLOAD_PASSWORD: ${{ secrets.UPLOAD_PASSWORD }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${UPLOAD_PASSWORD:-}" ]; then
+            echo "::error::UPLOAD_PASSWORD repository secret is not set."
+            exit 1
+          fi
+
+          if [ -z "${PUBLIC_WORKER_URL:-}" ]; then
+            echo "::error::PUBLIC_WORKER_URL is not set."
+            exit 1
+          fi
+
+          echo "Checking ${PUBLIC_WORKER_URL%/}/ping ..."
+          ping_response="$(
+            curl -fsS --retry 3 --retry-delay 2 --max-time 20 \
+              "${PUBLIC_WORKER_URL%/}/ping"
+          )"
+
+          if [[ "$ping_response" != *Pong* ]]; then
+            echo "::error::Worker ping returned an unexpected response: $ping_response"
+            exit 1
+          fi
+
+          # A 404 means the deployed worker is too old to have the batch route.
+          # An unauthenticated request returns 401/429, which proves it exists.
+          upload_batch_status="$(
+            curl -sS -o /dev/null -w '%{http_code}' --max-time 20 \
+              -X POST "${PUBLIC_WORKER_URL%/}/upload-batch" || true
+          )"
+
+          if [[ "$upload_batch_status" == "404" ]]; then
+            echo "::error::Worker does not expose POST /upload-batch. Deploy the worker from main first."
+            exit 1
+          fi
+
+          if [[ "$upload_batch_status" == "000" || "$upload_batch_status" == 5* ]]; then
+            echo "::error::Worker /upload-batch returned $upload_batch_status."
+            exit 1
+          fi
+
+          # GET is unauthenticated here; 401/429 proves the route exists. A 404
+          # means the worker is too old to store seen-URL state in R2.
+          state_status="$(
+            curl -sS -o /dev/null -w '%{http_code}' --max-time 20 \
+              "${PUBLIC_WORKER_URL%/}/state/seen-urls" || true
+          )"
+
+          if [[ "$state_status" == "404" ]]; then
+            echo "::error::Worker does not expose /state/seen-urls. Deploy the worker from main first."
+            exit 1
+          fi
+
+          if [[ "$state_status" == "000" || "$state_status" == 5* ]]; then
+            echo "::error::Worker /state/seen-urls returned $state_status."
+            exit 1
+          fi
+
+      - name: Scrape and upload
+        id: scrape
+        working-directory: web-scraper
+        env:
+          PUBLIC_WORKER_URL: ${{ vars.PUBLIC_WORKER_URL || 'https://api.my-lab.ro' }}
+          UPLOAD_PASSWORD: ${{ secrets.UPLOAD_PASSWORD }}
+          YEARS_INPUT: ${{ inputs.years }}
+          FORCE_ARCHIVE: ${{ inputs.force_archive }}
+          NO_ARCHIVE: ${{ inputs.no_archive }}
+          DEPLOY: ${{ inputs.deploy }}
+        run: |
+          set -euo pipefail
+
+          args=(scrape --upload)
+
+          if [ -n "${YEARS_INPUT//[[:space:]]/}" ]; then
+            read -r -a years <<< "$YEARS_INPUT"
+            args+=(--year "${years[@]}")
+          fi
+
+          if [ "${FORCE_ARCHIVE:-false}" = "true" ] && [ "${NO_ARCHIVE:-false}" = "true" ]; then
+            echo "::error::force_archive and no_archive cannot both be true."
+            exit 1
+          fi
+
+          if [ "${FORCE_ARCHIVE:-false}" = "true" ]; then
+            args+=(--archive force)
+          elif [ "${NO_ARCHIVE:-false}" = "true" ]; then
+            args+=(--archive no)
+          fi
+
+          # Scheduled runs have no inputs; default to deploying.
+          if [ "${DEPLOY:-true}" != "false" ]; then
+            args+=(--deploy)
+          fi
+
+          printf 'Running: python -m cuza_scraper %s\n' "${args[*]}"
+          python -m cuza_scraper "${args[@]}"
+
+      - name: Summary
+        if: always()
+        env:
+          REF_NAME: ${{ github.ref_name }}
+          EVENT_NAME: ${{ github.event_name }}
+          JOB_STATUS: ${{ job.status }}
+          YEARS_INPUT: ${{ inputs.years }}
+          DEPLOY_INPUT: ${{ inputs.deploy }}
+        run: |
+          if [ -n "$YEARS_INPUT" ]; then
+            years_summary="$YEARS_INPUT"
+          else
+            years_summary="current + next (default)"
+          fi
+
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            deploy_summary="$DEPLOY_INPUT"
+          else
+            deploy_summary="true (schedule default)"
+          fi
+
+          {
+            echo "### Scrape PDFs"
+            echo ""
+            echo "- Branch: \`$REF_NAME\`"
+            echo "- Trigger: \`$EVENT_NAME\`"
+            echo "- Result: \`$JOB_STATUS\`"
+            echo "- Years: \`$years_summary\`"
+            echo "- Deploy requested: \`$deploy_summary\`"
+            echo ""
+            echo "See the run log for the per-year ZIP and upload summary."
+          } >> "$GITHUB_STEP_SUMMARY"

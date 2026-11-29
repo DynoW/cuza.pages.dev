@@ -27,7 +27,10 @@ interface FileStructure {
 
 const INDEX_KEY = 'index.json';
 const RECENT_CHANGES_KEY = 'recent-changes.json';
+const SEEN_URLS_KEY = 'state/seen-urls.json';
 const MAX_RECENT_CHANGES = 100;
+const MAX_SEEN_URLS = 100_000;
+const MAX_SEEN_URL_LENGTH = 2048;
 
 interface RecentChange {
   key: string;
@@ -36,6 +39,11 @@ interface RecentChange {
   source: 'form' | 'scraper';
   page?: string;
   year?: string;
+}
+
+interface SeenUrlsState {
+  urls: string[];
+  updatedAt: string;
 }
 
 interface CleanupStats {
@@ -90,6 +98,76 @@ async function appendRecentChange(
   await bucket.put(RECENT_CHANGES_KEY, JSON.stringify(next, null, 2), {
     httpMetadata: { contentType: 'application/json' },
   });
+}
+
+/**
+ * Canonical seen-URL keys ignore the scheme so an HTTP/HTTPS switch on the
+ * source site does not re-upload the same archive.
+ */
+function seenUrlKey(url: string): string {
+  return url.replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+}
+
+/**
+ * Validate and deduplicate a seen-URL payload. Returns null for any invalid
+ * entry rather than silently dropping state.
+ */
+function normalizeSeenUrls(input: unknown): string[] | null {
+  if (!Array.isArray(input) || input.length > MAX_SEEN_URLS) return null;
+
+  const canonical = new Map<string, string>();
+  for (const value of input) {
+    if (typeof value !== 'string') return null;
+    const url = value.trim();
+    if (!url || url.length > MAX_SEEN_URL_LENGTH) return null;
+    if (!/^https?:\/\//i.test(url)) return null;
+
+    const key = seenUrlKey(url);
+    const current = canonical.get(key);
+    if (
+      !current ||
+      (url.startsWith('https://') && !current.startsWith('https://'))
+    ) {
+      canonical.set(key, url);
+    }
+  }
+
+  return [...canonical.values()];
+}
+
+async function getSeenUrls(bucket: R2Bucket): Promise<SeenUrlsState> {
+  const obj = await bucket.get(SEEN_URLS_KEY);
+  if (!obj) return { urls: [], updatedAt: '' };
+
+  try {
+    const parsed = await obj.json<unknown>();
+    const raw = Array.isArray(parsed)
+      ? parsed
+      : (parsed as { urls?: unknown } | null)?.urls;
+    const urls = normalizeSeenUrls(raw);
+    if (!urls) return { urls: [], updatedAt: '' };
+
+    const updatedAt = Array.isArray(parsed)
+      ? ''
+      : String((parsed as { updatedAt?: unknown }).updatedAt ?? '');
+    return { urls, updatedAt };
+  } catch {
+    return { urls: [], updatedAt: '' };
+  }
+}
+
+async function putSeenUrls(
+  bucket: R2Bucket,
+  urls: string[],
+): Promise<SeenUrlsState> {
+  const state: SeenUrlsState = {
+    urls,
+    updatedAt: new Date().toISOString(),
+  };
+  await bucket.put(SEEN_URLS_KEY, JSON.stringify(state, null, 2), {
+    httpMetadata: { contentType: 'application/json' },
+  });
+  return state;
 }
 
 /**
@@ -173,16 +251,40 @@ function extractYears(structure: FileStructure): number[] {
   return [...years].sort((a, b) => b - a);
 }
 
-async function triggerDeploy(hookUrl: string | undefined): Promise<void> {
-  if (!hookUrl) return;
+/**
+ * Trigger the Cloudflare Pages deploy hook.
+ *
+ * Returns true when the hook is not configured (nothing to do) or when it
+ * accepted the build. Returns false when the hook rejected the request, so
+ * callers can surface a real failure instead of silently skipping a deploy.
+ */
+async function triggerDeploy(hookUrl: string | undefined): Promise<boolean> {
+  if (!hookUrl) {
+    console.warn('DEPLOY_HOOK_URL is not configured; skipping Pages deploy.');
+    return true;
+  }
 
   const formData = new FormData();
   formData.append('branch', 'main');
 
-  await fetch(hookUrl, {
-    method: 'POST',
-    body: formData,
-  });
+  try {
+    const response = await fetch(hookUrl, {
+      method: 'POST',
+      body: formData,
+    });
+
+    if (!response.ok) {
+      console.error(
+        `Deploy hook failed with ${response.status}: ${await response.text()}`,
+      );
+      return false;
+    }
+
+    return true;
+  } catch (error) {
+    console.error('Deploy hook request failed:', error);
+    return false;
+  }
 }
 
 function isValidBearerAuth(authHeader: string, password: string): boolean {
@@ -594,7 +696,15 @@ export function registerRoutes(app: Hono<{ Bindings: Bindings }>): void {
   app.post('/trigger-deploy', async (c) => {
     const authError = await enforceUploadAuth(c);
     if (authError) return authError;
-    await triggerDeploy(c.env.DEPLOY_HOOK_URL);
+
+    const deployed = await triggerDeploy(c.env.DEPLOY_HOOK_URL);
+    if (!deployed) {
+      return c.json(
+        { success: false, error: 'Cloudflare Pages deploy hook failed' },
+        502,
+      );
+    }
+
     return c.json({ success: true });
   });
 
@@ -631,6 +741,43 @@ export function registerRoutes(app: Hono<{ Bindings: Bindings }>): void {
       dryRun,
       stats,
       subjects: Object.keys(cleanedIndex),
+    });
+  });
+
+  /**
+   * GET /state/seen-urls — Read the scraper's durable seen-URL state.
+   * PUT /state/seen-urls — Replace it with { urls: string[] }.
+   * The state lives in R2 so CI does not have to commit to git.
+   */
+  app.get('/state/seen-urls', async (c) => {
+    const authError = await enforceUploadAuth(c);
+    if (authError) return authError;
+
+    return c.json(await getSeenUrls(c.env.FILES));
+  });
+
+  app.put('/state/seen-urls', async (c) => {
+    const authError = await enforceUploadAuth(c);
+    if (authError) return authError;
+
+    let payload: unknown;
+    try {
+      payload = await c.req.json();
+    } catch {
+      return c.text('Invalid JSON', 400);
+    }
+
+    const raw = Array.isArray(payload)
+      ? payload
+      : (payload as { urls?: unknown } | null)?.urls;
+    const urls = normalizeSeenUrls(raw);
+    if (!urls) return c.text('Invalid seen-URL payload', 400);
+
+    const state = await putSeenUrls(c.env.FILES, urls);
+    return c.json({
+      success: true,
+      count: state.urls.length,
+      updatedAt: state.updatedAt,
     });
   });
 
