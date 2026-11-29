@@ -15,14 +15,31 @@ Recent uploads
 GET /recent-changes?limit=20
 ```
 
-Returns the latest uploaded files (newest first) from both `/upload` and `/upload-scraper`.
+Returns the latest uploaded files (newest first) from both `/upload` and `/upload-batch`.
 `limit` is optional and clamped between 1 and 100.
+
+Seen-URL state
+
+```txt
+GET /state/seen-urls
+PUT /state/seen-urls   {"urls": ["https://…"]}
+```
+
+The list is stored at `state/seen-urls.json` and deduplicated by URL without
+the scheme. The scraper owns this state; the site does not read it.
 
 Auth
 
-Protected POST routes (`/upload`, `/upload-scraper`, `/cleanup-index`, `/trigger-deploy`) use:
+Protected routes (`/upload`, `/upload-batch`, `/cleanup-index`, `/trigger-deploy`, `/state/seen-urls`) use:
 
 `Authorization: Bearer <base64(username:UPLOAD_PASSWORD)>`
+
+Deploy trigger
+
+`POST /trigger-deploy` fires the Cloudflare Pages hook stored in the
+`DEPLOY_HOOK_URL` secret. It returns `502` when the hook rejects the request, so
+CI can surface a real failure. `/upload-batch` stores files only and does not
+auto-deploy; the scraper calls `/trigger-deploy` once after a successful batch.
 
 Deploy
 
@@ -30,7 +47,13 @@ Deploy
 pnpm run deploy
 ```
 
-(Optional) use cloudfalre bindings:
+See [`docs/architecture.md`](../docs/architecture.md) for the full data flow.
+
+On `main`, `.github/workflows/deploy-worker.yml` type-checks and deploys the
+worker automatically when `cuza-worker/**` changes and the
+`CLOUDFLARE_API_TOKEN` repository secret is configured.
+
+(Optional) use Cloudflare bindings:
 
 [For generating/synchronizing types based on your Worker configuration run](https://developers.cloudflare.com/workers/wrangler/commands/#types):
 

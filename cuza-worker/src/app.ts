@@ -27,7 +27,10 @@ export interface FileStructure {
 
 const INDEX_KEY = 'index.json';
 const RECENT_CHANGES_KEY = 'recent-changes.json';
+const SEEN_URLS_KEY = 'state/seen-urls.json';
 const MAX_RECENT_CHANGES = 100;
+const MAX_SEEN_URLS = 100_000;
+const MAX_SEEN_URL_LENGTH = 2048;
 
 export interface RecentChange {
   key: string;
@@ -36,6 +39,11 @@ export interface RecentChange {
   source: 'form' | 'scraper';
   page?: string;
   year?: string;
+}
+
+interface SeenUrlsState {
+  urls: string[];
+  updatedAt: string;
 }
 
 interface CleanupStats {
@@ -59,7 +67,9 @@ async function putIndex(bucket: R2Bucket, index: FileStructure): Promise<void> {
   });
 }
 
-export async function getRecentChanges(bucket: R2Bucket): Promise<RecentChange[]> {
+export async function getRecentChanges(
+  bucket: R2Bucket,
+): Promise<RecentChange[]> {
   const obj = await bucket.get(RECENT_CHANGES_KEY);
   if (!obj) return [];
 
@@ -93,6 +103,76 @@ async function appendRecentChange(
 }
 
 /**
+ * Canonical seen-URL keys ignore the scheme so an HTTP/HTTPS switch on the
+ * source site does not re-upload the same archive.
+ */
+function seenUrlKey(url: string): string {
+  return url.replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+}
+
+/**
+ * Validate and deduplicate a seen-URL payload. Returns null for any invalid
+ * entry rather than silently dropping state.
+ */
+function normalizeSeenUrls(input: unknown): string[] | null {
+  if (!Array.isArray(input) || input.length > MAX_SEEN_URLS) return null;
+
+  const canonical = new Map<string, string>();
+  for (const value of input) {
+    if (typeof value !== 'string') return null;
+    const url = value.trim();
+    if (!url || url.length > MAX_SEEN_URL_LENGTH) return null;
+    if (!/^https?:\/\//i.test(url)) return null;
+
+    const key = seenUrlKey(url);
+    const current = canonical.get(key);
+    if (
+      !current ||
+      (url.startsWith('https://') && !current.startsWith('https://'))
+    ) {
+      canonical.set(key, url);
+    }
+  }
+
+  return [...canonical.values()];
+}
+
+async function getSeenUrls(bucket: R2Bucket): Promise<SeenUrlsState> {
+  const obj = await bucket.get(SEEN_URLS_KEY);
+  if (!obj) return { urls: [], updatedAt: '' };
+
+  try {
+    const parsed = await obj.json<unknown>();
+    const raw = Array.isArray(parsed)
+      ? parsed
+      : (parsed as { urls?: unknown } | null)?.urls;
+    const urls = normalizeSeenUrls(raw);
+    if (!urls) return { urls: [], updatedAt: '' };
+
+    const updatedAt = Array.isArray(parsed)
+      ? ''
+      : String((parsed as { updatedAt?: unknown }).updatedAt ?? '');
+    return { urls, updatedAt };
+  } catch {
+    return { urls: [], updatedAt: '' };
+  }
+}
+
+async function putSeenUrls(
+  bucket: R2Bucket,
+  urls: string[],
+): Promise<SeenUrlsState> {
+  const state: SeenUrlsState = {
+    urls,
+    updatedAt: new Date().toISOString(),
+  };
+  await bucket.put(SEEN_URLS_KEY, JSON.stringify(state, null, 2), {
+    httpMetadata: { contentType: 'application/json' },
+  });
+  return state;
+}
+
+/**
  * Navigate into the index to a specific path like "fizica/pages/bac".
  */
 function getSubtree(
@@ -122,11 +202,8 @@ function getSubtreeAsObject(
 /**
  * Set a value at a nested path, creating intermediate objects as needed.
  */
-function setInIndex(
-  index: FileStructure,
-  segments: string[],
-  value: string,
-): void {
+function setInIndex(index: FileStructure, key: string): void {
+  const segments = key.split('/');
   let current = index;
   for (let i = 0; i < segments.length - 1; i++) {
     const seg = segments[i];
@@ -135,7 +212,7 @@ function setInIndex(
     }
     current = current[seg] as FileStructure;
   }
-  current[segments[segments.length - 1]] = value;
+  current[segments[segments.length - 1]] = key;
 }
 
 /**
@@ -176,16 +253,40 @@ function extractYears(structure: FileStructure): number[] {
   return [...years].sort((a, b) => b - a);
 }
 
-async function triggerDeploy(hookUrl: string | undefined): Promise<void> {
-  if (!hookUrl) return;
+/**
+ * Trigger the Cloudflare Pages deploy hook.
+ *
+ * Returns true when the hook is not configured (nothing to do) or when it
+ * accepted the build. Returns false when the hook rejected the request, so
+ * callers can surface a real failure instead of silently skipping a deploy.
+ */
+async function triggerDeploy(hookUrl: string | undefined): Promise<boolean> {
+  if (!hookUrl) {
+    console.warn('DEPLOY_HOOK_URL is not configured; skipping Pages deploy.');
+    return true;
+  }
 
   const formData = new FormData();
   formData.append('branch', 'main');
 
-  await fetch(hookUrl, {
-    method: 'POST',
-    body: formData,
-  });
+  try {
+    const response = await fetch(hookUrl, {
+      method: 'POST',
+      body: formData,
+    });
+
+    if (!response.ok) {
+      console.error(
+        `Deploy hook failed with ${response.status}: ${await response.text()}`,
+      );
+      return false;
+    }
+
+    return true;
+  } catch (error) {
+    console.error('Deploy hook request failed:', error);
+    return false;
+  }
 }
 
 function isValidBearerAuth(authHeader: string, password: string): boolean {
@@ -395,7 +496,7 @@ function generateUploadPath(data: UploadPathData): { r2Key: string } {
 
   if (page === 'bac') {
     const folderName = reserve ? `${title}-rezerva` : title;
-    const varSuffix = variant ? `_${variant}` : '_00';
+    const varSuffix = variant ? `_${variant}` : `_${title.toLowerCase()}`;
     return {
       r2Key: `fizica/pages/teoretic/${year}/${folderName}/E_d_fizica_teoretic_vocational_${year}_${type2}${varSuffix}.pdf`,
     };
@@ -506,7 +607,7 @@ export function registerRoutes(app: Hono<{ Bindings: Bindings }>): void {
     });
 
     const index = await getIndex(c.env.FILES);
-    setInIndex(index, r2Key.split('/'), r2Key);
+    setInIndex(index, r2Key);
     await putIndex(c.env.FILES, index);
 
     await appendRecentChange(c.env.FILES, {
@@ -523,10 +624,14 @@ export function registerRoutes(app: Hono<{ Bindings: Bindings }>): void {
   });
 
   /**
-   * POST /upload-scraper — Bulk upload from the watchtower/scraper.
+   * POST /upload-batch — Batch upload from the watchtower/scraper.
    * Accepts multipart with: password, key (R2 path), file (PDF blob).
+   * (can be repeated key/file pairs)
    */
-  app.post('/upload-scraper', async (c) => {
+  app.post('/upload-batch', async (c) => {
+    const authError = await enforceUploadAuth(c);
+    if (authError) return authError;
+
     const contentType = c.req.header('Content-Type') || '';
     if (!contentType.includes('multipart/form-data'))
       return c.text('Unsupported content type', 415);
@@ -538,36 +643,52 @@ export function registerRoutes(app: Hono<{ Bindings: Bindings }>): void {
       return c.text('Failed to parse form data', 400);
     }
 
-    const authError = await enforceUploadAuth(c);
-    if (authError) {
-      return authError;
+    const keys = formData.getAll('key') as string[];
+    const files = formData.getAll('file') as unknown as File[];
+
+    if (keys.length === 0) return c.text('No files provided', 400);
+    if (keys.length !== files.length)
+      return c.text('Mismatched keys and files count', 400);
+
+    for (const key of keys) {
+      if (!key) return c.text('Empty key in batch', 400);
+      if (key.includes('..') || key.startsWith('/'))
+        return c.text(`Invalid key: ${key}`, 400);
     }
 
-    const key = formData.get('key') as string;
-    const file = formData.get('file') as unknown as File;
-
-    if (!key || !file) return c.text('Missing key or file', 400);
-
-    // Reject path traversal attempts
-    if (key.includes('..') || key.startsWith('/'))
-      return c.text('Invalid key', 400);
-
-    await c.env.FILES.put(key, file, {
-      httpMetadata: { contentType: 'application/pdf' },
-    });
-
+    // Read the index exactly once
     const index = await getIndex(c.env.FILES);
-    setInIndex(index, key.split('/'), key);
+    const changes: RecentChange[] = [];
+
+    for (let i = 0; i < keys.length; i++) {
+      const key = keys[i];
+      const file = files[i];
+
+      await c.env.FILES.put(key, file, {
+        httpMetadata: { contentType: 'application/pdf' },
+      });
+
+      setInIndex(index, key);
+
+      changes.push({
+        key,
+        filename: key.split('/').at(-1) ?? key,
+        uploadedAt: new Date().toISOString(),
+        source: 'scraper',
+      });
+    }
+
+    // Write the index exactly once
     await putIndex(c.env.FILES, index);
 
-    await appendRecentChange(c.env.FILES, {
-      key,
-      filename: key.split('/').at(-1) ?? key,
-      uploadedAt: new Date().toISOString(),
-      source: 'scraper',
+    // Append all recent changes
+    const currentChanges = await getRecentChanges(c.env.FILES);
+    const next = [...changes, ...currentChanges].slice(0, MAX_RECENT_CHANGES);
+    await c.env.FILES.put(RECENT_CHANGES_KEY, JSON.stringify(next, null, 2), {
+      httpMetadata: { contentType: 'application/json' },
     });
 
-    return c.json({ success: true, key });
+    return c.json({ success: true, count: keys.length });
   });
 
   /**
@@ -575,11 +696,17 @@ export function registerRoutes(app: Hono<{ Bindings: Bindings }>): void {
    * Called by the scraper after all files have been uploaded.
    */
   app.post('/trigger-deploy', async (c) => {
-    const authHeader = c.req.header('Authorization');
-    if (!authHeader || !isValidBearerAuth(authHeader, c.env.UPLOAD_PASSWORD)) {
-      return c.text('Unauthorized', 401);
+    const authError = await enforceUploadAuth(c);
+    if (authError) return authError;
+
+    const deployed = await triggerDeploy(c.env.DEPLOY_HOOK_URL);
+    if (!deployed) {
+      return c.json(
+        { success: false, error: 'Cloudflare Pages deploy hook failed' },
+        502,
+      );
     }
-    await triggerDeploy(c.env.DEPLOY_HOOK_URL);
+
     return c.json({ success: true });
   });
 
@@ -588,10 +715,8 @@ export function registerRoutes(app: Hono<{ Bindings: Bindings }>): void {
    * Remove stale index leaves that no longer exist as R2 objects.
    */
   app.post('/cleanup-index', async (c) => {
-    const authHeader = c.req.header('Authorization');
-    if (!authHeader || !isValidBearerAuth(authHeader, c.env.UPLOAD_PASSWORD)) {
-      return c.text('Unauthorized', 401);
-    }
+    const authError = await enforceUploadAuth(c);
+    if (authError) return authError;
 
     const dryRun = c.req.query('dryRun') === 'true';
     const index = await getIndex(c.env.FILES);
@@ -618,6 +743,43 @@ export function registerRoutes(app: Hono<{ Bindings: Bindings }>): void {
       dryRun,
       stats,
       subjects: Object.keys(cleanedIndex),
+    });
+  });
+
+  /**
+   * GET /state/seen-urls — Read the scraper's durable seen-URL state.
+   * PUT /state/seen-urls — Replace it with { urls: string[] }.
+   * The state lives in R2 so CI does not have to commit to git.
+   */
+  app.get('/state/seen-urls', async (c) => {
+    const authError = await enforceUploadAuth(c);
+    if (authError) return authError;
+
+    return c.json(await getSeenUrls(c.env.FILES));
+  });
+
+  app.put('/state/seen-urls', async (c) => {
+    const authError = await enforceUploadAuth(c);
+    if (authError) return authError;
+
+    let payload: unknown;
+    try {
+      payload = await c.req.json();
+    } catch {
+      return c.text('Invalid JSON', 400);
+    }
+
+    const raw = Array.isArray(payload)
+      ? payload
+      : (payload as { urls?: unknown } | null)?.urls;
+    const urls = normalizeSeenUrls(raw);
+    if (!urls) return c.text('Invalid seen-URL payload', 400);
+
+    const state = await putSeenUrls(c.env.FILES, urls);
+    return c.json({
+      success: true,
+      count: state.urls.length,
+      updatedAt: state.updatedAt,
     });
   });
 
