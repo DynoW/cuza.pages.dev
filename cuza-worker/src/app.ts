@@ -19,7 +19,7 @@ export type Bindings = {
  * Recursive file structure stored in R2 as index.json.
  * Leaves are string URLs (R2 keys), branches are nested objects.
  */
-interface FileStructure {
+export interface FileStructure {
   [key: string]: FileStructure | string;
 }
 
@@ -32,7 +32,7 @@ const MAX_RECENT_CHANGES = 100;
 const MAX_SEEN_URLS = 100_000;
 const MAX_SEEN_URL_LENGTH = 2048;
 
-interface RecentChange {
+export interface RecentChange {
   key: string;
   filename: string;
   uploadedAt: string;
@@ -55,7 +55,7 @@ interface CleanupStats {
   listCalls: number;
 }
 
-async function getIndex(bucket: R2Bucket): Promise<FileStructure> {
+export async function getIndex(bucket: R2Bucket): Promise<FileStructure> {
   const obj = await bucket.get(INDEX_KEY);
   if (!obj) return {};
   return obj.json<FileStructure>();
@@ -67,7 +67,7 @@ async function putIndex(bucket: R2Bucket, index: FileStructure): Promise<void> {
   });
 }
 
-async function getRecentChanges(bucket: R2Bucket): Promise<RecentChange[]> {
+export async function getRecentChanges(bucket: R2Bucket): Promise<RecentChange[]> {
   const obj = await bucket.get(RECENT_CHANGES_KEY);
   if (!obj) return [];
 
