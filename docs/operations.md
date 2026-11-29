@@ -154,4 +154,4 @@ key could be built.
   workflow.
 - Workers Builds deploys the worker from `main`.
 - The Coolify task pulls `main`; merges reach the scraper on the next schedule.
-- `dev` and `feat/*` branches run CI only; they never write production R2.
+- `feat/*` branches run CI only; they never write production R2.

@@ -58,8 +58,9 @@ supported path; do not move the scrape back to a GitHub-hosted runner.
 
 ## Remaining / optional
 
-- **Branch cleanup:** decide whether `dev` is still needed; archive and delete
-  `git-version` and `old`, preserving the unique PDFs in `old`.
+- **`old` branch:** keep until its unique PDFs are backed up. `dev` and
+  `git-version` are gone; the latter is preserved as tag
+  `archive/pre-r2-2026-02`.
 - **Backups:** enable R2 versioning or a monthly `rclone` snapshot if the source
   archive might disappear.
 

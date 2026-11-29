@@ -108,9 +108,9 @@ GitHub Actions has no scheduled workflows, so no keep-alive commit is needed.
 - `main` — production. The Coolify task checks out `main` and `git pull`s
   before each run, so merges reach the scraper on the next schedule.
 - `feat/*` — short-lived branches. CI runs; nothing writes production.
-- `dev` — optional. Keep only if the Pages project needs a long-lived preview
-  branch; otherwise use PR previews.
-- `git-version`, `old` — archived; delete after tagging.
+- `old` — pre-R2 archive. Keep until its unique PDFs are backed up.
+- Tag `archive/pre-r2-2026-02` — immutable snapshot of the old `git-version`
+  branch (Astro 5, 828 PDFs). The branch itself is deleted.
 
 ## Configuration
 
