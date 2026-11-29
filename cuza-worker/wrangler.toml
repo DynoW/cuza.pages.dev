@@ -1,7 +1,8 @@
 name = "cuza-worker"
 
 account_id = "f23d89f989b552da46a4049cb843423d"
-workers_dev = true
+workers_dev = false
+preview_urls = false
 compatibility_date = "2026-06-16"
 main = "src/index.ts"
 
@@ -28,17 +29,12 @@ bucket_name = "cuza-bucket"
 preview_bucket_name = "cuza-bucket"
 remote = true
 
-# Remove the abandoned SourceFetcher Durable Object experiment.
-[[migrations]]
-tag = "v2"
-deleted_classes = ["SourceFetcher"]
-
 [[routes]]
 pattern = "api.my-lab.ro"
 custom_domain = true
 
 [observability]
-enabled = false
+enabled = true
 head_sampling_rate = 1
 
 [observability.logs]

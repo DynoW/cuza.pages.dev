@@ -41,17 +41,20 @@ Deploy trigger
 CI can surface a real failure. `/upload-batch` stores files only and does not
 auto-deploy; the scraper calls `/trigger-deploy` once after a successful batch.
 
-Deploy
+Check and deploy
 
 ```txt
+pnpm run type-check
 pnpm run deploy
 ```
 
-See [`docs/architecture.md`](../docs/architecture.md) for the full data flow.
+**Workers Builds** deploys on pushes that touch `cuza-worker/**`; the manual
+commands above are the fallback. See [`docs/architecture.md`](../docs/architecture.md)
+for the full data flow.
 
-On `main`, `.github/workflows/deploy-worker.yml` type-checks and deploys the
-worker automatically when `cuza-worker/**` changes and the
-`CLOUDFLARE_API_TOKEN` repository secret is configured.
+The code is split into `src/app.ts` (route registration), `src/routes/`
+(content, uploads, state), and `src/lib/` (index tree, recent changes, auth,
+cleanup, deploy hook, upload validation).
 
 (Optional) use Cloudflare bindings:
 

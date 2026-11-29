@@ -277,16 +277,15 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     else:
         print("State:     skipped (no password)")
 
-    if not args.worker_only:
-        current_year = datetime.now().year
-        for year in (current_year, current_year + 1):
-            for page in source_urls(year):
-                html, _ = fetch_page(client.session, page)
-                if html:
-                    print(f"Source:    OK   {page}")
-                else:
-                    failures += 1
-                    print(f"Source:    FAIL {page}")
+    current_year = datetime.now().year
+    for year in (current_year, current_year + 1):
+        for page in source_urls(year):
+            html, _ = fetch_page(client.session, page)
+            if html:
+                print(f"Source:    OK   {page}")
+            else:
+                failures += 1
+                print(f"Source:    FAIL {page}")
 
     return 1 if failures else 0
 
@@ -451,11 +450,6 @@ def build_parser() -> argparse.ArgumentParser:
 
     doctor = subparsers.add_parser(
         "doctor", help="Check the worker, source pages, and configuration."
-    )
-    doctor.add_argument(
-        "--worker-only",
-        action="store_true",
-        help="Skip source-page checks (use on GitHub-hosted runners).",
     )
     _add_worker_args(doctor)
     doctor.set_defaults(func=cmd_doctor)
