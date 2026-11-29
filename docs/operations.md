@@ -111,6 +111,13 @@ message if a route is missing.
 The worker secrets persist across `wrangler deploy`; they are not in
 `wrangler.toml`.
 
+## Backups
+
+R2 is the source of truth for PDFs and state. Keep the `old` branch until its
+unique PDFs are verified in R2 or copied elsewhere; the
+`archive/pre-r2-2026-02` tag preserves the old pre-R2 snapshot. For a second
+copy, snapshot `cuza-bucket` periodically with rclone or restic.
+
 ## Rollback
 
 - **Bad site build:** re-run the Coolify task (it calls `/trigger-deploy`), or
