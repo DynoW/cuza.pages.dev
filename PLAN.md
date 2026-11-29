@@ -1,10 +1,9 @@
 # PLAN.md — Simplified, self-running CuzaPages
 
 > **Status:** implemented. The scrape runs as a **Coolify scheduled task** on
-> `home2`; GitHub Actions handles CI, worker deploys, and worker/R2
-> maintenance. See [`docs/architecture.md`](docs/architecture.md) for the
-> current design and [`docs/operations.md`](docs/operations.md) for the
-> runbook.
+> `home2`; GitHub Actions handles CI only, and Cloudflare Workers Builds deploys
+> the worker. See [`docs/architecture.md`](docs/architecture.md) for the current
+> design and [`docs/operations.md`](docs/operations.md) for the runbook.
 
 ## Goal
 
@@ -20,7 +19,8 @@ Coolify (home2) ── cuza-scraper container
   ├─ POST /upload-batch / GET/PUT /state/seen-urls ──► Worker ──► R2
   └─ POST /trigger-deploy ──► Pages deploy hook
 
-GitHub Actions ── CI, worker deploy, worker-only maintenance
+GitHub Actions ── CI only
+Cloudflare Workers Builds ── worker deploy
 Astro site ── GET /files, /structure ──► Worker ──► R2
 ```
 
@@ -29,8 +29,8 @@ Astro site ── GET /files, /structure ──► Worker ──► R2
 - **One state store:** R2 `state/seen-urls.json`; no seen-URL file in git.
 - **One schedule:** Coolify scheduled task `Scrape PDFs` (weekdays, 15:05
   Europe/Bucharest during exam months).
-- **Three GitHub workflows:** `ci.yml`, `maintenance.yml`, optional
-  `deploy-worker.yml`.
+- **One GitHub workflow:** `ci.yml`. Workers Builds deploys the worker; Coolify
+  runs the scrape and cleanup.
 - **Two docs:** `architecture.md`, `operations.md`; short package READMEs.
 
 ## What was completed
@@ -41,8 +41,8 @@ Astro site ── GET /files, /structure ──► Worker ──► R2
 | Tests           | 22 stdlib `unittest` cases for mapping, discovery, exam types, and seen state       |
 | Seen state      | Moved to R2; local fallback in `web-scraper/.cache/`                                |
 | R2 freshness    | First successful run stored 9 archives / 44 new 2027 model files                    |
-| CI              | Format, lint, `astro check`, build, scraper tests                                   |
-| Maintenance     | Weekly worker-only health, index cleanup, monthly heartbeat                         |
+| CI              | Format, lint, `astro check`, worker type-check, build, scraper tests                |
+| Maintenance     | Index cleanup runs in the Coolify task; no GitHub schedule or heartbeat             |
 | Dependencies    | Dependabot for pnpm, GitHub Actions, pip; current action majors                     |
 | Docs            | README + architecture + operations; dead files removed                              |
 | CORS            | `*.cuza.pages.dev` and localhost accepted                                           |
@@ -58,13 +58,8 @@ supported path; do not move the scrape back to a GitHub-hosted runner.
 
 ## Remaining / optional
 
-- **Branch cleanup:** delete the merged remote `upload-bulk` and
-  `fix/source-proxy` branches; decide whether `dev` is still needed; archive and
-  delete `git-version` and `old`.
-- **Worker deploy:** optionally use Cloudflare Workers Builds (Git integration)
-  to remove `deploy-worker.yml` and the `CLOUDFLARE_API_TOKEN` secret.
-- **Worker code:** the `app.ts` split is optional; keep it as one readable file
-  unless it grows.
+- **Branch cleanup:** decide whether `dev` is still needed; archive and delete
+  `git-version` and `old`, preserving the unique PDFs in `old`.
 - **Backups:** enable R2 versioning or a monthly `rclone` snapshot if the source
   archive might disappear.
 
@@ -73,10 +68,10 @@ supported path; do not move the scrape back to a GitHub-hosted runner.
 The irreducible tasks:
 
 - Coolify server power/OS/updates and the Cloudflare account/DNS.
-- Rotating `UPLOAD_PASSWORD` / `CLOUDFLARE_API_TOKEN` if compromised.
+- Rotating `UPLOAD_PASSWORD` if compromised.
 - Updating the mapping when the source changes a filename or page structure.
 - Major dependency upgrades and content/course updates.
 
 Everything routine is automated: the Coolify task scrapes and deploys, GitHub
-CI gates changes, the maintenance workflow cleans the index and keeps schedules
-alive, and Dependabot opens dependency PRs.
+CI gates changes, the Coolify task cleans the index before each scrape, and
+Dependabot opens dependency PRs.

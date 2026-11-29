@@ -23,7 +23,6 @@ python -m cuza_scraper scrape --year 2026 2027
 
 # Health check
 python -m cuza_scraper doctor
-python -m cuza_scraper doctor --worker-only   # skip source pages (GitHub runners)
 
 # Manual operations
 python -m cuza_scraper upload ./files --base-dir ./files --deploy
@@ -42,11 +41,11 @@ model papers matters: they are published in the autumn before the exam year.
 
 The production scrape runs as a **Coolify scheduled task** on the `home2`
 server, because `subiecte.edu.ro` blocks GitHub-hosted runners. The task runs
-`scrape --upload --deploy` inside the `cuza-scraper` container on weekdays at
-15:05 Europe/Bucharest during exam months.
+`cleanup` and `scrape --upload --deploy` inside the `cuza-scraper` container
+on weekdays at 15:05 Europe/Bucharest during exam months.
 
-GitHub Actions handles CI, worker deploys, and worker/R2 maintenance. It does
-not run the scrape.
+GitHub Actions handles CI only; Cloudflare Workers Builds deploys the worker.
+Neither runs the scrape.
 
 ## Configuration
 

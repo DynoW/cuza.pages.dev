@@ -47,6 +47,9 @@ jobs:
       - name: Type check
         run: pnpm check
 
+      - name: Type-check worker
+        run: pnpm --filter cuza-worker run type-check
+
       # The SSG reads GET /structure from the worker. Make sure it is reachable
       # and non-empty before building, otherwise the build would silently emit
       # no dynamic pages.

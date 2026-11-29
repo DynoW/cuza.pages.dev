@@ -13,8 +13,7 @@ python -m cuza_scraper doctor
 ```
 
 `doctor` checks the worker, the batch/state routes, the source pages, and the
-seen-URL state. Use `doctor --worker-only` from a machine that cannot reach the
-source.
+seen-URL state. It needs a network that can reach the source.
 
 ## Daily work
 
@@ -36,15 +35,15 @@ python -m cuza_scraper doctor
 
 Production scraping runs on the `home2` Coolify server, not on GitHub.
 
-| Setting               | Value                                                                                                                                                  |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Project               | Sandbox                                                                                                                                                |
-| App                   | `cuza-scraper`                                                                                                                                         |
-| Server                | `home2`                                                                                                                                                |
-| Scheduled task        | `Scrape PDFs`                                                                                                                                          |
-| Schedule              | `5 15 * 3,5,6,7,8,9,10,11,12 1-5` (weekdays, 15:05 Europe/Bucharest)                                                                                   |
-| Command               | `git -C /app pull --ff-only && cd /app/web-scraper && python -m pip install -q -r requirements.txt && python -m cuza_scraper scrape --upload --deploy` |
-| Environment variables | `PUBLIC_WORKER_URL`, `UPLOAD_PASSWORD`                                                                                                                 |
+| Setting               | Value                                                                                                                                                                                    |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Project               | Sandbox                                                                                                                                                                                  |
+| App                   | `cuza-scraper`                                                                                                                                                                           |
+| Server                | `home2`                                                                                                                                                                                  |
+| Scheduled task        | `Scrape PDFs`                                                                                                                                                                            |
+| Schedule              | `5 15 * 3,5,6,7,8,9,10,11,12 1-5` (weekdays, 15:05 Europe/Bucharest)                                                                                                                     |
+| Command               | `git -C /app pull --ff-only && cd /app/web-scraper && python -m pip install -q -r requirements.txt && python -m cuza_scraper cleanup && python -m cuza_scraper scrape --upload --deploy` |
+| Environment variables | `PUBLIC_WORKER_URL`, `UPLOAD_PASSWORD`                                                                                                                                                   |
 
 The container stays alive with `sleep infinity`; the scheduled task runs inside
 it. **Coolify → Sandbox → cuza-scraper → Scheduled Tasks** shows the run history
@@ -94,22 +93,20 @@ cd cuza-worker
 pnpm deploy
 ```
 
-The `Deploy Worker` workflow does the same on `main` when
-`CLOUDFLARE_API_TOKEN` is configured. If the token is absent, the workflow
-skips with a warning and you must deploy manually.
+**Workers Builds** deploys on pushes that touch `cuza-worker/**`. For a manual
+fallback, run `pnpm deploy` from a machine with Wrangler auth.
 
-After changing worker code, deploy it before changing consumers. The
-maintenance workflow's worker-only check and the Coolify task both fail with a
-clear message if a route is missing.
+After changing worker code, deploy it before changing consumers. CI and
+Workers Builds both type-check the worker; the Coolify task fails with a clear
+message if a route is missing.
 
 ## Secrets and configuration
 
-| Name                   | Where                                | How to rotate                                  |
-| ---------------------- | ------------------------------------ | ---------------------------------------------- |
-| `UPLOAD_PASSWORD`      | GitHub secret + Coolify env + worker | Change all three, then run `doctor`            |
-| `CLOUDFLARE_API_TOKEN` | GitHub secret                        | Create a new token, update, delete old         |
-| `DEPLOY_HOOK_URL`      | worker secret                        | Recreate the Pages hook, `wrangler secret put` |
-| `PUBLIC_WORKER_URL`    | GitHub variable + Coolify env        | Update only if the worker domain changes       |
+| Name                | Where                                | How to rotate                                  |
+| ------------------- | ------------------------------------ | ---------------------------------------------- |
+| `UPLOAD_PASSWORD`   | GitHub secret + Coolify env + worker | Change all three, then run `doctor`            |
+| `DEPLOY_HOOK_URL`   | worker secret                        | Recreate the Pages hook, `wrangler secret put` |
+| `PUBLIC_WORKER_URL` | GitHub variable + Coolify env        | Update only if the worker domain changes       |
 
 The worker secrets persist across `wrangler deploy`; they are not in
 `wrangler.toml`.
@@ -141,20 +138,20 @@ key could be built.
 
 ## Troubleshooting
 
-| Symptom                                                     | Check                                                                 |
-| ----------------------------------------------------------- | --------------------------------------------------------------------- |
-| `Worker does not expose /upload-batch` / `/state/seen-urls` | Deploy the worker from `main`                                         |
-| `/trigger-deploy` returns 502                               | Worker `DEPLOY_HOOK_URL` is wrong or Cloudflare rejected the hook     |
-| Source pages 404 over HTTPS                                 | `doctor` falls back to HTTP; if both fail, the source moved           |
-| Source times out from GitHub                                | Expected; the scrape runs on Coolify, not GitHub                      |
-| `Missing upload password` in Coolify logs                   | Set `UPLOAD_PASSWORD` in the `cuza-scraper` app env and redeploy      |
-| `No R2 key could be built`                                  | A new subject/filename; add a mapping + fixture                       |
-| CI build has no dynamic pages                               | `GET /structure` is empty or the worker is down                       |
-| Heartbeat push fails                                        | `main` protection blocks Actions; allow the bot or drop the heartbeat |
+| Symptom                                                     | Check                                                             |
+| ----------------------------------------------------------- | ----------------------------------------------------------------- |
+| `Worker does not expose /upload-batch` / `/state/seen-urls` | Deploy the worker with Workers Builds or `pnpm deploy`            |
+| `/trigger-deploy` returns 502                               | Worker `DEPLOY_HOOK_URL` is wrong or Cloudflare rejected the hook |
+| Source pages 404 over HTTPS                                 | `doctor` falls back to HTTP; if both fail, the source moved       |
+| Source times out from GitHub                                | Expected; the scrape runs on Coolify, not GitHub                  |
+| `Missing upload password` in Coolify logs                   | Set `UPLOAD_PASSWORD` in the `cuza-scraper` app env and redeploy  |
+| `No R2 key could be built`                                  | A new subject/filename; add a mapping + fixture                   |
+| CI build has no dynamic pages                               | `GET /structure` is empty or the worker is down                   |
 
 ## Branch and schedule notes
 
-- GitHub Actions `ci.yml` runs on every branch and PR. `maintenance.yml` and
-  `deploy-worker.yml` are `main`-only.
+- GitHub Actions `ci.yml` runs on every branch and PR; it is the only GitHub
+  workflow.
+- Workers Builds deploys the worker from `main`.
 - The Coolify task pulls `main`; merges reach the scraper on the next schedule.
 - `dev` and `feat/*` branches run CI only; they never write production R2.

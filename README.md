@@ -36,7 +36,7 @@ cuza.pages.dev/
 │   ├── cuza_scraper/
 │   └── tests/
 ├── docs/               # architecture + operations runbook
-└── .github/workflows/  # CI, scrape, maintenance
+└── .github/workflows/  # CI
 ```
 
 Start with [`docs/architecture.md`](docs/architecture.md) for the data flow and
@@ -86,15 +86,19 @@ pnpm deploy    # deploy to Cloudflare Workers
 
 ## Automation (CI/CD)
 
-New exam papers are picked up automatically by a **Coolify scheduled task**;
-GitHub Actions handles CI, worker deploys, and worker/R2 maintenance.
+Production automation is split between two places:
 
-| Job                                                        | Where                                  | What it does                                                                               |
-| ---------------------------------------------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------ |
-| [`ci.yml`](.github/workflows/ci.yml)                       | GitHub, every push / PR                | format, lint, type-check, build, scraper tests                                             |
-| [`deploy-worker.yml`](.github/workflows/deploy-worker.yml) | GitHub, `main` + worker changes        | type-check and deploy the worker (skipped without `CLOUDFLARE_API_TOKEN`)                  |
-| [`maintenance.yml`](.github/workflows/maintenance.yml)     | GitHub, weekly                         | worker-only health check, R2 index cleanup, monthly heartbeat                              |
-| **Scrape PDFs**                                            | Coolify, `home2`, weekdays 15:05 local | `git pull`, install deps, scrape current + next year, upload to R2, trigger a Pages deploy |
+- **Coolify** runs the scrape and the index cleanup.
+- **Cloudflare** builds the site and the worker.
+
+GitHub Actions is **CI only**; there are no scheduled GitHub workflows and no
+worker-deploy token.
+
+| Job                                  | Where                                  | What it does                                                                               |
+| ------------------------------------ | -------------------------------------- | ------------------------------------------------------------------------------------------ |
+| [`ci.yml`](.github/workflows/ci.yml) | GitHub, every push / PR                | format, lint, type-check, build, scraper tests                                             |
+| **Workers Builds**                   | Cloudflare, `cuza-worker/**` changes   | installs dependencies, type-checks, and deploys the worker                                 |
+| **Scrape PDFs**                      | Coolify, `home2`, weekdays 15:05 local | `git pull`, install deps, cleanup the R2 index, scrape current + next year, upload, deploy |
 
 ### Why the scrape is on Coolify
 
@@ -106,7 +110,8 @@ the source site.
 
 ### What happens when a new PDF appears
 
-1. The Coolify task runs `git -C /app pull --ff-only`, then
+1. The Coolify task runs `git -C /app pull --ff-only`, installs dependencies,
+   prunes stale index entries, then runs
    `python -m cuza_scraper scrape --upload --deploy` inside the `cuza-scraper`
    container.
 2. The scraper fetches the source pages directly, extracts the PDFs, and uploads
@@ -120,16 +125,16 @@ the source site.
 
 ### Coolify app
 
-| Setting               | Value                                                                                                                                                  |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Project               | Sandbox                                                                                                                                                |
-| App                   | `cuza-scraper`                                                                                                                                         |
-| Environment           | `production`                                                                                                                                           |
-| Server                | `home2`                                                                                                                                                |
-| Scheduled task        | `Scrape PDFs`                                                                                                                                          |
-| Schedule              | `5 15 * 3,5,6,7,8,9,10,11,12 1-5` (weekdays, 15:05 Europe/Bucharest)                                                                                   |
-| Command               | `git -C /app pull --ff-only && cd /app/web-scraper && python -m pip install -q -r requirements.txt && python -m cuza_scraper scrape --upload --deploy` |
-| Environment variables | `PUBLIC_WORKER_URL`, `UPLOAD_PASSWORD`                                                                                                                 |
+| Setting               | Value                                                                                                                                                                                    |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Project               | Sandbox                                                                                                                                                                                  |
+| App                   | `cuza-scraper`                                                                                                                                                                           |
+| Environment           | `production`                                                                                                                                                                             |
+| Server                | `home2`                                                                                                                                                                                  |
+| Scheduled task        | `Scrape PDFs`                                                                                                                                                                            |
+| Schedule              | `5 15 * 3,5,6,7,8,9,10,11,12 1-5` (weekdays, 15:05 Europe/Bucharest)                                                                                                                     |
+| Command               | `git -C /app pull --ff-only && cd /app/web-scraper && python -m pip install -q -r requirements.txt && python -m cuza_scraper cleanup && python -m cuza_scraper scrape --upload --deploy` |
+| Environment variables | `PUBLIC_WORKER_URL`, `UPLOAD_PASSWORD`                                                                                                                                                   |
 
 The container stays alive with `sleep infinity`; the scheduled task runs inside
 it. Logs are in **Coolify → Sandbox → cuza-scraper → Scheduled Tasks**.
@@ -144,20 +149,19 @@ it. Logs are in **Coolify → Sandbox → cuza-scraper → Scheduled Tasks**.
   python -m cuza_scraper doctor
   python -m cuza_scraper scrape --upload --deploy
   ```
-- **Deploy Worker** can be run from the Actions tab.
+- **Worker:** Workers Builds deploys on push; for a manual deploy run
+  `cd cuza-worker && pnpm deploy`.
 
 ### One-time setup
 
-The repository already has the required settings, plus one optional:
+The repository already has the required settings:
 
-| Name                   | Where                                | Purpose                   |
-| ---------------------- | ------------------------------------ | ------------------------- |
-| `PUBLIC_WORKER_URL`    | GitHub variable + Coolify env        | worker base URL           |
-| `UPLOAD_PASSWORD`      | GitHub secret + Coolify env + worker | auth for protected routes |
-| `CLOUDFLARE_API_TOKEN` | GitHub secret (optional)             | automatic worker deploys  |
+| Name                | Where                                | Purpose                   |
+| ------------------- | ------------------------------------ | ------------------------- |
+| `PUBLIC_WORKER_URL` | GitHub variable + Coolify env        | worker base URL           |
+| `UPLOAD_PASSWORD`   | GitHub secret + Coolify env + worker | auth for protected routes |
 
-The worker must expose `/upload-batch` and `/state/seen-urls` (deploy it once
-with `cd cuza-worker && pnpm deploy` or **Deploy Worker**) and have
+The worker must expose `/upload-batch` and `/state/seen-urls` and have
 `DEPLOY_HOOK_URL` set. The Coolify app needs the same `UPLOAD_PASSWORD` as the
 worker. Seen-URL state lives in R2; there is no git state file.
 
@@ -165,11 +169,9 @@ worker. Seen-URL state lives in R2; there is no git state file.
 
 `main` is production. The Coolify task checks out `main` and `git pull`s before
 each run, so a merge to `main` reaches the scraper on the next schedule. GitHub
-Actions CI runs on all branches/PRs; worker deploys and maintenance are guarded
-to `main`. Seen-URL state lives in R2, so branches do not conflict over it.
-
-The maintenance workflow includes a monthly heartbeat commit, which keeps GitHub
-from disabling scheduled workflows after 60 days without repository activity.
+Actions CI runs on all branches/PRs; Cloudflare Workers Builds deploys the
+worker from `main`. Seen-URL state lives in R2, so branches do not conflict over
+it.
 
 ## Contributing
 

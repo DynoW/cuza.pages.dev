@@ -14,7 +14,8 @@ Coolify server (home2)
        ├─ GET/PUT /state/seen-urls ──► Worker ──► R2 (state/seen-urls.json)
        └─ POST /trigger-deploy ──────► Worker ──► Pages deploy hook
 
-GitHub Actions ── CI, worker deploy, worker-only maintenance
+GitHub Actions ── CI only
+Cloudflare Workers Builds ── worker deploy
 Static Astro site ── GET /files, /structure ──► Worker ──► R2
 ```
 
@@ -25,8 +26,8 @@ Static Astro site ── GET /files, /structure ──► Worker ──► R2
 - The **scraper** is a Python CLI. It discovers archives, uploads PDFs in
   batches, and stores its seen-URL state in R2.
 - The **scrape runs on the Coolify server**, because `subiecte.edu.ro` blocks
-  GitHub-hosted runners and Cloudflare Workers. GitHub Actions handles CI,
-  worker deploys, and worker/R2 maintenance.
+  GitHub-hosted runners and Cloudflare Workers. GitHub Actions handles CI;
+  Workers Builds deploys the worker; Coolify runs the scrape and cleanup.
 
 ## R2 layout
 
@@ -37,8 +38,8 @@ Static Astro site ── GET /files, /structure ──► Worker ──► R2
 | `state/seen-urls.json`   | `{ urls, updatedAt }` used by the scraper                      |
 | `{subject}/pages/...pdf` | The exam PDFs themselves                                       |
 
-The index is a cache: it is written on upload and reconciled weekly by the
-maintenance workflow. Losing it only costs a rebuild/cleanup, not PDFs.
+The index is a cache: it is written on upload and reconciled by the cleanup
+step in the Coolify task. Losing it only costs a rebuild/cleanup, not PDFs.
 
 ## Path rules
 
@@ -94,16 +95,13 @@ them. Successful re-uploads are idempotent.
 
 ## Automation
 
-| Job                 | Where                         | Purpose                                           |
-| ------------------- | ----------------------------- | ------------------------------------------------- |
-| `ci.yml`            | GitHub, push / PR             | format, lint, type-check, build, scraper tests    |
-| `maintenance.yml`   | GitHub, weekly                | worker-only health, index cleanup, heartbeat      |
-| `deploy-worker.yml` | GitHub, main + worker changes | type-check and deploy the worker (optional token) |
-| **Scrape PDFs**     | Coolify, weekdays 15:05 local | scrape, upload, deploy                            |
+| Job                | Where                         | Purpose                                        |
+| ------------------ | ----------------------------- | ---------------------------------------------- |
+| `ci.yml`           | GitHub, push / PR             | format, lint, type-check, build, scraper tests |
+| **Workers Builds** | Cloudflare, worker changes    | install, type-check, deploy the worker         |
+| **Scrape PDFs**    | Coolify, weekdays 15:05 local | cleanup the index, scrape, upload, deploy      |
 
-The keep-alive heartbeat is a monthly commit from `maintenance.yml`, which
-keeps GitHub from disabling scheduled workflows after 60 days without
-repository activity.
+GitHub Actions has no scheduled workflows, so no keep-alive commit is needed.
 
 ## Branch model
 
@@ -116,12 +114,11 @@ repository activity.
 
 ## Configuration
 
-| Name                   | Where                                | Purpose                          |
-| ---------------------- | ------------------------------------ | -------------------------------- |
-| `PUBLIC_WORKER_URL`    | repo variable + Coolify env          | Worker base URL                  |
-| `UPLOAD_PASSWORD`      | GitHub secret + Coolify env + worker | Bearer auth for protected routes |
-| `CLOUDFLARE_API_TOKEN` | repo secret (opt.)                   | Worker deploy workflow           |
-| `DEPLOY_HOOK_URL`      | worker secret                        | Cloudflare Pages deploy hook     |
+| Name                | Where                                | Purpose                          |
+| ------------------- | ------------------------------------ | -------------------------------- |
+| `PUBLIC_WORKER_URL` | repo variable + Coolify env          | Worker base URL                  |
+| `UPLOAD_PASSWORD`   | GitHub secret + Coolify env + worker | Bearer auth for protected routes |
+| `DEPLOY_HOOK_URL`   | worker secret                        | Cloudflare Pages deploy hook     |
 
 Protected routes use:
 
