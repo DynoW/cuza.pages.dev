@@ -28,6 +28,11 @@ bucket_name = "cuza-bucket"
 preview_bucket_name = "cuza-bucket"
 remote = true
 
+# Remove the abandoned SourceFetcher Durable Object experiment.
+[[migrations]]
+tag = "v2"
+deleted_classes = ["SourceFetcher"]
+
 [[routes]]
 pattern = "api.my-lab.ro"
 custom_domain = true

@@ -46,7 +46,7 @@ jobs:
         env:
           PUBLIC_WORKER_URL: ${{ vars.PUBLIC_WORKER_URL || 'https://api.my-lab.ro' }}
           UPLOAD_PASSWORD: ${{ secrets.UPLOAD_PASSWORD }}
-        run: python -m cuza_scraper doctor --via-worker
+        run: python -m cuza_scraper doctor --worker-only
 
       - name: Cleanup index (dry run)
         working-directory: web-scraper

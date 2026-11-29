@@ -86,96 +86,90 @@ pnpm deploy    # deploy to Cloudflare Workers
 
 ## Automation (CI/CD)
 
-New exam papers are picked up automatically by GitHub Actions; no manual
-scraping is required once the one-time setup below is done.
+New exam papers are picked up automatically by a **Coolify scheduled task**;
+GitHub Actions handles CI, worker deploys, and worker/R2 maintenance.
 
-| Workflow                                                   | Trigger                                           | What it does                                                                                                                               |
-| ---------------------------------------------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| [`ci.yml`](.github/workflows/ci.yml)                       | every push / PR                                   | lints the site, verifies the worker API, builds the site, and runs the scraper tests                                                       |
-| [`watchtower.yml`](.github/workflows/watchtower.yml)       | schedule + manual                                 | scrapes `subiecte.edu.ro` for the current and next year, uploads new PDFs to R2, updates seen-URL state in R2, and triggers a Pages deploy |
-| [`deploy-worker.yml`](.github/workflows/deploy-worker.yml) | push to `main` touching `cuza-worker/**` + manual | type-checks and deploys the worker (skipped when `CLOUDFLARE_API_TOKEN` is missing)                                                        |
-| [`maintenance.yml`](.github/workflows/maintenance.yml)     | weekly + manual                                   | runs the doctor health check, reconciles the R2 index, and commits a monthly heartbeat                                                     |
+| Job                                                        | Where                                  | What it does                                                                               |
+| ---------------------------------------------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------ |
+| [`ci.yml`](.github/workflows/ci.yml)                       | GitHub, every push / PR                | format, lint, type-check, build, scraper tests                                             |
+| [`deploy-worker.yml`](.github/workflows/deploy-worker.yml) | GitHub, `main` + worker changes        | type-check and deploy the worker (skipped without `CLOUDFLARE_API_TOKEN`)                  |
+| [`maintenance.yml`](.github/workflows/maintenance.yml)     | GitHub, weekly                         | worker-only health check, R2 index cleanup, monthly heartbeat                              |
+| **Scrape PDFs**                                            | Coolify, `home2`, weekdays 15:05 local | `git pull`, install deps, scrape current + next year, upload to R2, trigger a Pages deploy |
+
+### Why the scrape is on Coolify
+
+`subiecte.edu.ro` refuses connections from GitHub-hosted runners and Cloudflare
+Workers (connection timeouts / HTTP 522). The `home2` Coolify server can reach
+it directly, so the scrape runs there as a scheduled task inside the
+`cuza-scraper` container. GitHub Actions stays for everything that does not need
+the source site.
 
 ### What happens when a new PDF appears
 
-1. The scheduled `watchtower` run finds a new ZIP on `subiecte.edu.ro`.
-   GitHub-hosted runners are blocked by the source, so it fetches through the
-   worker's authenticated `/fetch` proxy.
-2. The scraper CLI (`python -m cuza_scraper`) extracts the PDFs and uploads
-   them in batches to the
-   worker (`POST /upload-batch`), which stores them in R2 and updates
-   `index.json` and `recent-changes.json`.
-3. The successfully processed ZIP URLs are written to
-   `state/seen-urls.json` in R2 through the worker, so the same archive is
-   never uploaded twice. Re-runs are safe and idempotent.
-4. The workflow calls the worker's `/trigger-deploy` endpoint, which fires the
-   Cloudflare Pages deploy hook. Pages rebuilds the static site from `main`, and
-   the new files appear under the matching subject/year. The deploy is requested
-   on every run, so a transient deploy-hook failure is retried on the next
-   schedule without re-uploading anything.
+1. The Coolify task runs `git -C /app pull --ff-only`, then
+   `python -m cuza_scraper scrape --upload --deploy` inside the `cuza-scraper`
+   container.
+2. The scraper fetches the source pages directly, extracts the PDFs, and uploads
+   them in batches to the worker (`POST /upload-batch`). The worker stores them
+   in R2 and updates `index.json` and `recent-changes.json`.
+3. Successfully processed ZIP URLs are written to `state/seen-urls.json` in R2,
+   so the same archive is never uploaded twice. Re-runs are safe and idempotent.
+4. The scraper calls `/trigger-deploy`, which fires the Pages deploy hook.
+   Pages rebuilds from `main`, and the new files appear under the matching
+   subject/year.
 
-The scrape job runs from the default branch only (`main`). Scheduled GitHub
-Actions workflows always execute the version of the workflow on the default
-branch; manual dispatches are guarded to `main` as well because they write to
-production R2.
+### Coolify app
 
-### One-time setup
+| Setting               | Value                                                                                                                                                  |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Project               | Sandbox                                                                                                                                                |
+| App                   | `cuza-scraper`                                                                                                                                         |
+| Environment           | `production`                                                                                                                                           |
+| Server                | `home2`                                                                                                                                                |
+| Scheduled task        | `Scrape PDFs`                                                                                                                                          |
+| Schedule              | `5 15 * 3,5,6,7,8,9,10,11,12 1-5` (weekdays, 15:05 Europe/Bucharest)                                                                                   |
+| Command               | `git -C /app pull --ff-only && cd /app/web-scraper && python -m pip install -q -r requirements.txt && python -m cuza_scraper scrape --upload --deploy` |
+| Environment variables | `PUBLIC_WORKER_URL`, `UPLOAD_PASSWORD`                                                                                                                 |
 
-The repository already has the required settings, plus one optional (set them
-in **Settings → Secrets and variables → Actions**):
-
-| Name                   | Type                        | Value                                                   |
-| ---------------------- | --------------------------- | ------------------------------------------------------- |
-| `PUBLIC_WORKER_URL`    | repository variable         | `https://api.my-lab.ro`                                 |
-| `UPLOAD_PASSWORD`      | repository secret           | worker upload password                                  |
-| `CLOUDFLARE_API_TOKEN` | repository secret, optional | enables automatic worker deploys (Workers Scripts:Edit) |
-
-Before the first scheduled run:
-
-1. Merge the branch that contains the batch upload endpoint
-   (`POST /upload-batch`, currently `upload-bulk`) into `main`. Older `main`
-   revisions only expose `/upload`.
-2. Deploy the worker once (`cd cuza-worker && pnpm deploy`) so
-   `/upload-batch` is live, or add a `CLOUDFLARE_API_TOKEN` secret and let
-   `Deploy Worker` do it.
-3. Make sure the worker has the `DEPLOY_HOOK_URL` secret set to the Cloudflare
-   Pages deploy hook URL. Without it, files upload but Pages is not rebuilt.
-4. Run **Actions → Scrape PDFs → Run workflow** on `main` once and check the
-   log.
-5. The first upload run seeds R2 state from `web-scraper/seen_urls.txt` if
-   R2 is empty. After that run succeeds you can delete the file; see
-   `web-scraper/README.md`.
+The container stays alive with `sleep infinity`; the scheduled task runs inside
+it. Logs are in **Coolify → Sandbox → cuza-scraper → Scheduled Tasks**.
 
 ### Manual runs
 
-- **Scrape PDFs** accepts an optional space-separated list of years
-  (`2025 2026`), and flags for archive handling and deploy. Leave the
-  years empty to scrape the current and next year (next year's model papers are
-  published in the autumn).
-- Local equivalent:
+- **Coolify:** open the app's Scheduled Tasks and run `Scrape PDFs`, or use the
+  Coolify API.
+- **Local (from a network that can reach the source):**
   ```bash
   cd web-scraper
+  python -m cuza_scraper doctor
   python -m cuza_scraper scrape --upload --deploy
-  # or explicitly include next year's model papers:
-  python -m cuza_scraper scrape --year 2026 2027 --upload --deploy
   ```
-- **Deploy Worker** can be run manually from the Actions tab.
+- **Deploy Worker** can be run from the Actions tab.
+
+### One-time setup
+
+The repository already has the required settings, plus one optional:
+
+| Name                   | Where                                | Purpose                   |
+| ---------------------- | ------------------------------------ | ------------------------- |
+| `PUBLIC_WORKER_URL`    | GitHub variable + Coolify env        | worker base URL           |
+| `UPLOAD_PASSWORD`      | GitHub secret + Coolify env + worker | auth for protected routes |
+| `CLOUDFLARE_API_TOKEN` | GitHub secret (optional)             | automatic worker deploys  |
+
+The worker must expose `/upload-batch` and `/state/seen-urls` (deploy it once
+with `cd cuza-worker && pnpm deploy` or **Deploy Worker**) and have
+`DEPLOY_HOOK_URL` set. The Coolify app needs the same `UPLOAD_PASSWORD` as the
+worker. Seen-URL state lives in R2; there is no git state file.
 
 ### Branch model
 
-`main` is production: scheduled scraping, R2 state and worker deploys all
-target it. `dev` and feature branches only run the CI workflow (and can get
-Cloudflare Pages preview deployments if the Pages project is connected to the
-repository); they never write to the production R2 bucket. Seen-URL state lives
-in R2, so branches do not conflict over it.
+`main` is production. The Coolify task checks out `main` and `git pull`s before
+each run, so a merge to `main` reaches the scraper on the next schedule. GitHub
+Actions CI runs on all branches/PRs; worker deploys and maintenance are guarded
+to `main`. Seen-URL state lives in R2, so branches do not conflict over it.
 
-The maintenance workflow includes a monthly heartbeat commit, which keeps
-GitHub from disabling scheduled workflows after 60 days without repository
-activity.
-
-Dependabot opens grouped dependency updates; CI gates them. See
-[PLAN.md](PLAN.md) for the remaining simplification roadmap (runner cleanup,
-tests, and documentation consolidation).
+The maintenance workflow includes a monthly heartbeat commit, which keeps GitHub
+from disabling scheduled workflows after 60 days without repository activity.
 
 ## Contributing
 

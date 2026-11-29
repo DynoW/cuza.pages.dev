@@ -11,7 +11,6 @@ from pathlib import Path
 from .config import (
     DEFAULT_CACHE_STATE_PATH,
     DEFAULT_FILES_DIR,
-    DEFAULT_STATE_PATH,
     WEB_SCRAPER_DIR,
     get_upload_password,
     get_worker_url,
@@ -90,7 +89,7 @@ def cmd_scrape(args: argparse.Namespace) -> int:
 
     state: SeenState
     if use_worker_state:
-        state = WorkerSeenState(client, seed_file=DEFAULT_STATE_PATH)
+        state = WorkerSeenState(client)
     else:
         state = FileSeenState(args.state_file)
     state.load()
@@ -107,7 +106,6 @@ def cmd_scrape(args: argparse.Namespace) -> int:
             upload=args.upload,
             dry_run=args.dry_run,
             force_archive=force_archive,
-            via_worker=args.via_worker,
             files_dir=args.files_dir,
         ).run()
 
@@ -279,20 +277,16 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     else:
         print("State:     skipped (no password)")
 
-    if args.via_worker and not client.password:
-        failures += 1
-        print("Proxy:     FAILED (--via-worker requires a password)")
-
-    worker = client if args.via_worker else None
-    current_year = datetime.now().year
-    for year in (current_year, current_year + 1):
-        for page in source_urls(year):
-            html, _ = fetch_page(client.session, page, worker=worker)
-            if html:
-                print(f"Source:    OK   {page}")
-            else:
-                failures += 1
-                print(f"Source:    FAIL {page}")
+    if not args.worker_only:
+        current_year = datetime.now().year
+        for year in (current_year, current_year + 1):
+            for page in source_urls(year):
+                html, _ = fetch_page(client.session, page)
+                if html:
+                    print(f"Source:    OK   {page}")
+                else:
+                    failures += 1
+                    print(f"Source:    FAIL {page}")
 
     return 1 if failures else 0
 
@@ -374,14 +368,6 @@ def build_parser() -> argparse.ArgumentParser:
         help="Archive subdomain: auto (past years only), force, or no.",
     )
     scrape.add_argument(
-        "--via-worker",
-        action="store_true",
-        help=(
-            "Fetch source pages and ZIPs through the worker /fetch proxy "
-            "(use this on GitHub Actions)."
-        ),
-    )
-    scrape.add_argument(
         "--state",
         choices=("auto", "file", "worker"),
         default="auto",
@@ -449,7 +435,7 @@ def build_parser() -> argparse.ArgumentParser:
         "import", help="Upload a local seen-URL file to R2."
     )
     state_import.add_argument(
-        "--file", type=Path, default=DEFAULT_STATE_PATH
+        "--file", type=Path, default=DEFAULT_CACHE_STATE_PATH
     )
     _add_worker_args(state_import)
     state_import.set_defaults(func=cmd_state_import)
@@ -467,9 +453,9 @@ def build_parser() -> argparse.ArgumentParser:
         "doctor", help="Check the worker, source pages, and configuration."
     )
     doctor.add_argument(
-        "--via-worker",
+        "--worker-only",
         action="store_true",
-        help="Check source pages through the worker /fetch proxy.",
+        help="Skip source-page checks (use on GitHub-hosted runners).",
     )
     _add_worker_args(doctor)
     doctor.set_defaults(func=cmd_doctor)
