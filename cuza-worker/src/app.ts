@@ -173,6 +173,17 @@ async function putSeenUrls(
 }
 
 /**
+ * The source site blocks some datacenter IP ranges (including GitHub Actions),
+ * but Cloudflare Workers can reach it. `/fetch` is a small, allowlisted,
+ * authenticated proxy used only by the scraper.
+ */
+function isAllowedSourceHost(hostname: string): boolean {
+  return (
+    hostname === 'subiecte.edu.ro' || /^subiecte\d{4}\.edu\.ro$/.test(hostname)
+  );
+}
+
+/**
  * Navigate into the index to a specific path like "fizica/pages/bac".
  */
 function getSubtree(
@@ -553,6 +564,57 @@ export function registerRoutes(app: Hono<{ Bindings: Bindings }>): void {
     headers.set('Cache-Control', 'public, max-age=31536000, immutable');
 
     return new Response(object.body, { headers });
+  });
+
+  /**
+   * GET /fetch?url=... — Authenticated, allowlisted source proxy.
+   * GitHub Actions runners cannot reach subiecte.edu.ro directly; the worker
+   * can, and the scraper uses this route with `--via-worker`.
+   */
+  app.get('/fetch', async (c) => {
+    const authError = await enforceUploadAuth(c);
+    if (authError) return authError;
+
+    const target = c.req.query('url');
+    if (!target) return c.text('Missing url', 400);
+
+    let parsed: URL;
+    try {
+      parsed = new URL(target);
+    } catch {
+      return c.text('Invalid url', 400);
+    }
+
+    if (
+      !['http:', 'https:'].includes(parsed.protocol) ||
+      !isAllowedSourceHost(parsed.hostname)
+    ) {
+      return c.text('Forbidden host', 403);
+    }
+
+    try {
+      const upstream = await fetch(parsed.toString(), {
+        headers: {
+          'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+        },
+        redirect: 'follow',
+      });
+
+      const headers = new Headers();
+      const contentType = upstream.headers.get('content-type');
+      if (contentType) headers.set('content-type', contentType);
+      const contentLength = upstream.headers.get('content-length');
+      if (contentLength) headers.set('content-length', contentLength);
+
+      return new Response(upstream.body, {
+        status: upstream.status,
+        headers,
+      });
+    } catch (error) {
+      console.error('Source fetch failed:', error);
+      return c.text('Upstream fetch failed', 502);
+    }
   });
 
   /**

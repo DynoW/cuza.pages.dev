@@ -46,6 +46,7 @@ class Scraper:
         upload: bool,
         dry_run: bool,
         force_archive: bool | None = None,
+        via_worker: bool = False,
         files_dir: Path = DEFAULT_FILES_DIR,
         temp_dir: Path = DEFAULT_TEMP_DIR,
     ) -> None:
@@ -55,13 +56,17 @@ class Scraper:
         self.upload = upload
         self.dry_run = dry_run
         self.force_archive = force_archive
+        self.via_worker = via_worker
         self.files_dir = files_dir
         self.temp_dir = temp_dir
 
     def run(self) -> ScrapeStats:
         stats = ScrapeStats()
         archives = discover_archives(
-            self.client.session, self.year, force_archive=self.force_archive
+            self.client.session,
+            self.year,
+            force_archive=self.force_archive,
+            worker=self.client if self.via_worker else None,
         )
         stats.archives_found = len(archives)
 
@@ -133,13 +138,24 @@ class Scraper:
 
     def _download(self, url: str, target: Path) -> bool:
         try:
-            response = self.client.session.get(
-                url,
-                headers={"User-Agent": USER_AGENT},
-                timeout=60,
-                stream=True,
-            )
-            response.raise_for_status()
+            if self.via_worker:
+                response = self.client.fetch_source(url, stream=True)
+                if not response.ok:
+                    logger.error(
+                        "Worker proxy download failed for %s (HTTP %s)",
+                        url,
+                        response.status_code,
+                    )
+                    return False
+            else:
+                response = self.client.session.get(
+                    url,
+                    headers={"User-Agent": USER_AGENT},
+                    timeout=60,
+                    stream=True,
+                )
+                response.raise_for_status()
+
             with target.open("wb") as handle:
                 for chunk in response.iter_content(chunk_size=1024 * 1024):
                     if chunk:

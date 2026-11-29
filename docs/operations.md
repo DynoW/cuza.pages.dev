@@ -27,8 +27,9 @@ python -m cuza_scraper scrape --upload --deploy
 # Save a local snapshot instead
 python -m cuza_scraper scrape --year 2026 2027
 
-# Health check
+# Health check (add --via-worker when the source is blocked)
 python -m cuza_scraper doctor
+python -m cuza_scraper doctor --via-worker
 ```
 
 The scheduled workflow does the upload variant automatically. The command is

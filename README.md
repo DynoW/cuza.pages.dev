@@ -99,6 +99,8 @@ scraping is required once the one-time setup below is done.
 ### What happens when a new PDF appears
 
 1. The scheduled `watchtower` run finds a new ZIP on `subiecte.edu.ro`.
+   GitHub-hosted runners are blocked by the source, so it fetches through the
+   worker's authenticated `/fetch` proxy.
 2. The scraper CLI (`python -m cuza_scraper`) extracts the PDFs and uploads
    them in batches to the
    worker (`POST /upload-batch`), which stores them in R2 and updates

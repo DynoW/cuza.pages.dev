@@ -6,19 +6,13 @@ only read one document, read this one.
 ## Overview
 
 ```text
-subiecte.edu.ro
-      │  HTTPS, falling back to HTTP
-      ▼
-GitHub Actions ── python -m cuza_scraper scrape ──► Cloudflare Worker (Hono)
-      │                                                   │
-      │  POST /upload-batch                               ├── R2: PDFs
-      │  GET/PUT /state/seen-urls                         ├── R2: index.json
-      │  POST /trigger-deploy                            ├── R2: recent-changes.json
-      │                                                   └── R2: state/seen-urls.json
-      ▼                                                        │
-Cloudflare Pages deploy hook ◄────────────────────────────────┘
-      │
-      ▼
+GitHub Actions
+  └─ python -m cuza_scraper scrape --via-worker
+       ├─ GET /fetch ──────────────► Worker ──► subiecte.edu.ro
+       ├─ POST /upload-batch ──────► Worker ──► R2 (PDFs, index, recent changes)
+       ├─ GET/PUT /state/seen-urls ► Worker ──► R2 (state/seen-urls.json)
+       └─ POST /trigger-deploy ────► Worker ──► Pages deploy hook
+
 Static Astro site ── GET /files, /structure ──► Worker ──► R2
 ```
 
@@ -137,6 +131,9 @@ Authorization: Bearer <base64(scraper:UPLOAD_PASSWORD)>
 
 - **Source page down:** discovery logs it; other pages continue. A completely
   dead source is caught by the maintenance health check.
+- **Source unreachable from the runner:** GitHub-hosted runners are blocked by
+  `subiecte.edu.ro`. The scheduled workflow passes `--via-worker`, so requests
+  go through the worker's `/fetch` route; Cloudflare egress can reach the site.
 - **Download or bad ZIP:** the archive stays unseen and is retried.
 - **Upload failure:** the archive stays unseen; the run exits non-zero.
 - **Unknown subject/format:** no key is built, the archive stays unseen, and

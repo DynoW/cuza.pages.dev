@@ -75,6 +75,16 @@ class WorkerClient:
             raise WorkerError("/structure did not return an object")
         return payload
 
+    def fetch_source(self, url: str, stream: bool = False) -> requests.Response:
+        """Fetch a source URL through the worker's allowlisted /fetch proxy."""
+        return self.session.get(
+            self._url("/fetch"),
+            params={"url": url},
+            headers=build_auth_header(self.password),
+            timeout=120,
+            stream=stream,
+        )
+
     def probe_batch(self) -> tuple[bool, str]:
         """Check whether POST /upload-batch exists without sending a file."""
         try:
