@@ -6,7 +6,12 @@
 // cuza-worker at https://api.my-lab.ro.
 
 import type { Hono } from 'hono';
-import { getIndex, getRecentChanges, type Bindings, type FileStructure } from './app';
+import {
+  getIndex,
+  getRecentChanges,
+  type Bindings,
+  type FileStructure,
+} from './app';
 
 const SERVER_NAME = 'cuza-archive';
 const SERVER_VERSION = '1.0.0';
@@ -58,22 +63,46 @@ const TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
-        query: { type: 'string', description: 'Case-insensitive substring, e.g. "fizica 2024" or "barem".' },
-        subject: { type: 'string', description: 'Optional subject filter, e.g. "fizica", "mate", "info", "admitere".' },
-        page: { type: 'string', description: 'Optional section filter, e.g. "teoretic", "bac".' },
-        limit: { type: 'integer', minimum: 1, maximum: 100, description: 'Max results (default 20).' },
+        query: {
+          type: 'string',
+          description:
+            'Case-insensitive substring, e.g. "fizica 2024" or "barem".',
+        },
+        subject: {
+          type: 'string',
+          description:
+            'Optional subject filter, e.g. "fizica", "mate", "info", "admitere".',
+        },
+        page: {
+          type: 'string',
+          description: 'Optional section filter, e.g. "teoretic", "bac".',
+        },
+        limit: {
+          type: 'integer',
+          minimum: 1,
+          maximum: 100,
+          description: 'Max results (default 20).',
+        },
       },
       required: ['query'],
     },
   },
   {
     name: 'list_section',
-    description: 'List children of a subject or section of the archive (subjects → sections → years → files).',
+    description:
+      'List children of a subject or section of the archive (subjects → sections → years → files).',
     inputSchema: {
       type: 'object',
       properties: {
-        subject: { type: 'string', description: 'Subject slug, e.g. "fizica". Omit to list all subjects.' },
-        page: { type: 'string', description: 'Optional section slug, e.g. "teoretic".' },
+        subject: {
+          type: 'string',
+          description:
+            'Subject slug, e.g. "fizica". Omit to list all subjects.',
+        },
+        page: {
+          type: 'string',
+          description: 'Optional section slug, e.g. "teoretic".',
+        },
       },
     },
   },
@@ -83,7 +112,11 @@ const TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
-        path: { type: 'string', description: 'Archive path or key, e.g. "fizica/teoretic/2024/E_d_fizica_teoretic_2024_var_01.pdf".' },
+        path: {
+          type: 'string',
+          description:
+            'Archive path or key, e.g. "fizica/teoretic/2024/E_d_fizica_teoretic_2024_var_01.pdf".',
+        },
       },
       required: ['path'],
     },
@@ -93,7 +126,14 @@ const TOOLS = [
     description: 'Most recently added or replaced files in the archive.',
     inputSchema: {
       type: 'object',
-      properties: { limit: { type: 'integer', minimum: 1, maximum: 100, description: 'Default 20.' } },
+      properties: {
+        limit: {
+          type: 'integer',
+          minimum: 1,
+          maximum: 100,
+          description: 'Default 20.',
+        },
+      },
     },
   },
   {
@@ -131,31 +171,43 @@ async function callTool(bucket: R2Bucket, name: string, args: Json) {
       const subject = String(args.subject ?? '');
       const page = args.page ? String(args.page) : undefined;
       if (!subject) {
-        return { subjects: Object.keys(index), hint: 'Pass subject to list its sections.' };
+        return {
+          subjects: Object.keys(index),
+          hint: 'Pass subject to list its sections.',
+        };
       }
       const branch = index[subject];
-      if (!branch || typeof branch !== 'object') return { error: `unknown subject: ${subject}` };
+      if (!branch || typeof branch !== 'object')
+        return { error: `unknown subject: ${subject}` };
       const b = branch as FileStructure;
       const node = page
         ? subject === 'admitere'
           ? (b[page] as FileStructure | undefined)
-          : ((b.pages as FileStructure | undefined)?.[page] as FileStructure | undefined)
+          : ((b.pages as FileStructure | undefined)?.[page] as
+              FileStructure | undefined)
         : subject === 'admitere'
           ? b
           : ((b.pages as FileStructure | undefined) ?? b);
-      if (!node || typeof node !== 'object') return { error: `unknown section: ${subject}/${page}` };
+      if (!node || typeof node !== 'object')
+        return { error: `unknown section: ${subject}/${page}` };
       return { subject, page: page ?? null, children: Object.keys(node) };
     }
     case 'search_files': {
       const q = String(args.query ?? '').toLowerCase();
-      const subject = args.subject ? String(args.subject).toLowerCase() : undefined;
+      const subject = args.subject
+        ? String(args.subject).toLowerCase()
+        : undefined;
       const page = args.page ? String(args.page).toLowerCase() : undefined;
       const limit = Math.min(Math.max(Number(args.limit) || 20, 1), 100);
       const leaves = flattenLeaves(index);
       const hits = leaves
         .filter((l) => !subject || l.subject.toLowerCase() === subject)
         .filter((l) => !page || (l.page ?? '').toLowerCase() === page)
-        .filter((l) => l.path.toLowerCase().includes(q) || l.filename.toLowerCase().includes(q))
+        .filter(
+          (l) =>
+            l.path.toLowerCase().includes(q) ||
+            l.filename.toLowerCase().includes(q),
+        )
         .slice(0, limit);
       return { query: args.query ?? '', count: hits.length, results: hits };
     }
@@ -165,7 +217,9 @@ async function callTool(bucket: R2Bucket, name: string, args: Json) {
       const hit =
         leaves.find((l) => l.key === raw || l.path === raw) ??
         leaves.find((l) => l.filename === raw) ??
-        leaves.find((l) => l.key.endsWith('/' + raw) || l.path.endsWith('/' + raw));
+        leaves.find(
+          (l) => l.key.endsWith('/' + raw) || l.path.endsWith('/' + raw),
+        );
       return hit ?? { error: `not found: ${raw}` };
     }
     case 'recent_changes': {
@@ -182,13 +236,23 @@ export function registerMcp(app: Hono<{ Bindings: Bindings }>): void {
   app.options('/mcp', (c) => {
     c.header('Access-Control-Allow-Origin', '*');
     c.header('Access-Control-Allow-Methods', 'POST, GET, OPTIONS');
-    c.header('Access-Control-Allow-Headers', 'Content-Type, Authorization, MCP-Protocol-Version, Mcp-Session-Id');
+    c.header(
+      'Access-Control-Allow-Headers',
+      'Content-Type, Authorization, MCP-Protocol-Version, Mcp-Session-Id',
+    );
     return c.body(null, 204);
   });
 
   app.get('/mcp', (c) => {
     c.header('Allow', 'POST, OPTIONS');
-    return c.json(err(null, -32000, 'Use POST for JSON-RPC (Streamable HTTP). SSE stream not provided.'), 405);
+    return c.json(
+      err(
+        null,
+        -32000,
+        'Use POST for JSON-RPC (Streamable HTTP). SSE stream not provided.',
+      ),
+      405,
+    );
   });
 
   app.post('/mcp', async (c) => {
@@ -214,7 +278,11 @@ export function registerMcp(app: Hono<{ Bindings: Bindings }>): void {
           ok(id, {
             protocolVersion: PROTOCOL_VERSION,
             capabilities: { tools: { listChanged: false } },
-            serverInfo: { name: SERVER_NAME, title: 'CuzaPages archive', version: SERVER_VERSION },
+            serverInfo: {
+              name: SERVER_NAME,
+              title: 'CuzaPages archive',
+              version: SERVER_VERSION,
+            },
             instructions:
               'Read-only access to the CuzaPages archive of Romanian baccalaureate and admission exam PDFs. Use search_files, list_section, get_file_url, recent_changes. Always cite the returned URL.',
           }),
@@ -226,7 +294,8 @@ export function registerMcp(app: Hono<{ Bindings: Bindings }>): void {
       case 'tools/call': {
         const name = String(params.name ?? '');
         const args = (params.arguments ?? {}) as Json;
-        if (!TOOLS.some((t) => t.name === name)) return c.json(err(id, -32602, `Unknown tool: ${name}`));
+        if (!TOOLS.some((t) => t.name === name))
+          return c.json(err(id, -32602, `Unknown tool: ${name}`));
         const data = await callTool(c.env.FILES, name, args);
         const isError = typeof (data as Json).error === 'string';
         return c.json(
@@ -268,13 +337,41 @@ export function registerMcp(app: Hono<{ Bindings: Bindings }>): void {
 
   app.get('/.well-known/api-catalog', (c) => {
     const items = [
-      { href: `${BASE}/structure`, title: 'Archive structure (subject → sections)', type: 'application/json' },
-      { href: `${BASE}/index`, title: 'Full archive index', type: 'application/json' },
-      { href: `${BASE}/files?subject=fizica&page=teoretic`, title: 'Files for a section', type: 'application/json' },
-      { href: `${BASE}/file/{key}`, title: 'Download a file', type: 'application/pdf' },
-      { href: `${BASE}/recent-changes`, title: 'Recently added files', type: 'application/json' },
-      { href: `${BASE}/mcp`, title: 'MCP endpoint (Streamable HTTP)', type: 'application/json' },
-      { href: `${BASE}/openapi.json`, title: 'OpenAPI description', type: 'application/openapi+json' },
+      {
+        href: `${BASE}/structure`,
+        title: 'Archive structure (subject → sections)',
+        type: 'application/json',
+      },
+      {
+        href: `${BASE}/index`,
+        title: 'Full archive index',
+        type: 'application/json',
+      },
+      {
+        href: `${BASE}/files?subject=fizica&page=teoretic`,
+        title: 'Files for a section',
+        type: 'application/json',
+      },
+      {
+        href: `${BASE}/file/{key}`,
+        title: 'Download a file',
+        type: 'application/pdf',
+      },
+      {
+        href: `${BASE}/recent-changes`,
+        title: 'Recently added files',
+        type: 'application/json',
+      },
+      {
+        href: `${BASE}/mcp`,
+        title: 'MCP endpoint (Streamable HTTP)',
+        type: 'application/json',
+      },
+      {
+        href: `${BASE}/openapi.json`,
+        title: 'OpenAPI description',
+        type: 'application/openapi+json',
+      },
     ];
     c.header('Content-Type', 'application/linkset+json');
     c.header('Access-Control-Allow-Origin', '*');
@@ -283,7 +380,12 @@ export function registerMcp(app: Hono<{ Bindings: Bindings }>): void {
         linkset: [
           {
             anchor: `${BASE}/`,
-            'service-desc': [{ href: `${BASE}/openapi.json`, type: 'application/openapi+json' }],
+            'service-desc': [
+              {
+                href: `${BASE}/openapi.json`,
+                type: 'application/openapi+json',
+              },
+            ],
             item: items,
           },
         ],
@@ -332,20 +434,43 @@ export function registerMcp(app: Hono<{ Bindings: Bindings }>): void {
       info: {
         title: 'CuzaPages archive API',
         version: SERVER_VERSION,
-        description: 'Read-only access to the CuzaPages archive index and files.',
+        description:
+          'Read-only access to the CuzaPages archive index and files.',
         license: { name: 'AGPL-3.0-only' },
       },
       servers: [{ url: BASE }],
       paths: {
-        '/structure': { get: { operationId: 'getStructure', summary: 'Subjects and sections', responses: { '200': { description: 'OK' } } } },
-        '/index': { get: { operationId: 'getIndex', summary: 'Full archive index', responses: { '200': { description: 'OK' } } } },
+        '/structure': {
+          get: {
+            operationId: 'getStructure',
+            summary: 'Subjects and sections',
+            responses: { '200': { description: 'OK' } },
+          },
+        },
+        '/index': {
+          get: {
+            operationId: 'getIndex',
+            summary: 'Full archive index',
+            responses: { '200': { description: 'OK' } },
+          },
+        },
         '/files': {
           get: {
             operationId: 'listFiles',
             summary: 'Files for a section',
             parameters: [
-              { name: 'subject', in: 'query', required: true, schema: { type: 'string' } },
-              { name: 'page', in: 'query', required: true, schema: { type: 'string' } },
+              {
+                name: 'subject',
+                in: 'query',
+                required: true,
+                schema: { type: 'string' },
+              },
+              {
+                name: 'page',
+                in: 'query',
+                required: true,
+                schema: { type: 'string' },
+              },
             ],
             responses: { '200': { description: 'OK' } },
           },
@@ -354,19 +479,40 @@ export function registerMcp(app: Hono<{ Bindings: Bindings }>): void {
           get: {
             operationId: 'getFile',
             summary: 'Download a file',
-            parameters: [{ name: 'key', in: 'path', required: true, schema: { type: 'string' } }],
-            responses: { '200': { description: 'PDF', content: { 'application/pdf': {} } } },
+            parameters: [
+              {
+                name: 'key',
+                in: 'path',
+                required: true,
+                schema: { type: 'string' },
+              },
+            ],
+            responses: {
+              '200': { description: 'PDF', content: { 'application/pdf': {} } },
+            },
           },
         },
         '/recent-changes': {
           get: {
             operationId: 'recentChanges',
             summary: 'Newest files',
-            parameters: [{ name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 100 } }],
+            parameters: [
+              {
+                name: 'limit',
+                in: 'query',
+                schema: { type: 'integer', minimum: 1, maximum: 100 },
+              },
+            ],
             responses: { '200': { description: 'OK' } },
           },
         },
-        '/mcp': { post: { operationId: 'mcp', summary: 'MCP JSON-RPC endpoint', responses: { '200': { description: 'OK' } } } },
+        '/mcp': {
+          post: {
+            operationId: 'mcp',
+            summary: 'MCP JSON-RPC endpoint',
+            responses: { '200': { description: 'OK' } },
+          },
+        },
       },
     });
   });

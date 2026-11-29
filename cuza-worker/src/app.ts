@@ -67,7 +67,9 @@ async function putIndex(bucket: R2Bucket, index: FileStructure): Promise<void> {
   });
 }
 
-export async function getRecentChanges(bucket: R2Bucket): Promise<RecentChange[]> {
+export async function getRecentChanges(
+  bucket: R2Bucket,
+): Promise<RecentChange[]> {
   const obj = await bucket.get(RECENT_CHANGES_KEY);
   if (!obj) return [];
 
