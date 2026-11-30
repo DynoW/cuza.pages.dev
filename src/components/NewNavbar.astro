@@ -4,7 +4,7 @@ import { getDisplayName } from '../config/labels';
 import SiteLinks from './SiteLinks.astro';
 
 // Get current path for highlighting active links
-const pathname = new URL(Astro.request.url).pathname;
+const pathname = Astro.url.pathname;
 const currentPath: string[] = pathname.replace('.html', '').split('/').slice(1);
 
 const isHome =
@@ -104,7 +104,8 @@ function isPageActive(subject: string, page: string): boolean {
           title="Vezi proiectul open-source pe GitHub"
         >
           <span
-            class="font-bold italic text-xl xl:text-3xl m-0 text-[#e6edff] leading-none"
+            class="font-bold italic text-xl xl:text-3xl m-0 text-[#e6edff] leading-none relative"
+            id="page-title"
           >
             Cuza<span class="text-lg">.</span>Pages<span class="text-lg"
               >.dev</span
@@ -439,21 +440,21 @@ function isPageActive(subject: string, page: string): boolean {
           const img =
             logoContainer?.querySelector<HTMLImageElement>('img[data-hat]');
           if (img) {
-            img.width = window.innerWidth >= 1280 ? 32 : 22;
-            img.style.top = window.innerWidth >= 1280 ? '-6px' : '-3px';
-            img.style.left = window.innerWidth >= 1280 ? '-9px' : '-7px';
+            img.width = window.innerWidth >= 1280 ? 28 : 18;
+            img.style.top = window.innerWidth >= 1280 ? '-7px' : '-1px';
+            img.style.left = window.innerWidth >= 1280 ? '-7px' : '-4px';
           }
         };
 
         if (logoContainer && !logoContainer.querySelector('img[data-hat]')) {
           const img = document.createElement('img');
           img.src = '/assets/img/logo/sapca.png';
-          img.width = window.innerWidth >= 1280 ? 32 : 22;
+          img.width = window.innerWidth >= 1280 ? 28 : 18;
           img.alt = 'sapca';
           img.dataset.hat = 'true';
           img.style.position = 'absolute';
-          img.style.top = window.innerWidth >= 1280 ? '-6px' : '-3px';
-          img.style.left = window.innerWidth >= 1280 ? '-9px' : '-7px';
+          img.style.top = window.innerWidth >= 1280 ? '-7px' : '-1px';
+          img.style.left = window.innerWidth >= 1280 ? '-7px' : '-4px';
           // @ts-ignore
           logoContainer.prepend(img);
         }
