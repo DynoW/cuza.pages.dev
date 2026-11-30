@@ -30,20 +30,51 @@ const BAC_TITLES = [
 ] as const;
 const YEAR_RE = /^20[1-3]\d$/;
 const MAX_FILE_BYTES = 20 * 1024 * 1024; // 20 MB
+const PDF_MAGIC = [0x25, 0x50, 0x44, 0x46, 0x2d]; // "%PDF-"
+const PDF_SNIFF_BYTES = 1024;
+
+/**
+ * Sniff the file signature instead of trusting `File.type`, which is supplied by
+ * the browser: some report `application/octet-stream` for real PDFs (false
+ * rejections) and any client can claim `application/pdf` for anything.
+ */
+async function isPdfFile(file: File): Promise<boolean> {
+  const header = new Uint8Array(
+    await file.slice(0, PDF_SNIFF_BYTES).arrayBuffer(),
+  );
+  const last = header.length - PDF_MAGIC.length;
+
+  for (let start = 0; start <= last; start += 1) {
+    if (PDF_MAGIC.every((byte, offset) => header[start + offset] === byte)) {
+      return true;
+    }
+  }
+
+  return false;
+}
 
 /**
  * Validate the multipart form data sent to /upload.
  * Returns a Romanian error message, or null on success.
  */
-export function validateFormData(formData: FormData): string | null {
+export async function validateFormData(
+  formData: FormData,
+): Promise<string | null> {
   const page = formData.get('page') as string | null;
   const year = formData.get('year') as string | null;
   const type2 = formData.get('type2') as string | null;
-  const file = formData.get('file') as unknown as File | null;
+  const fileEntry = formData.get('file');
 
-  if (!page || !year || !type2 || !file) {
+  if (!page || !year || !type2 || !fileEntry) {
     return 'Câmpuri obligatorii lipsă';
   }
+
+  // A plain text field has no size or slice(), so reject it as "not a PDF"
+  // instead of throwing while sniffing.
+  if (typeof fileEntry === 'string') {
+    return 'Fișierul trebuie să fie PDF';
+  }
+  const file = fileEntry as unknown as File;
 
   if (!VALID_PAGES.has(page)) {
     return 'Pagină invalidă';
@@ -54,11 +85,11 @@ export function validateFormData(formData: FormData): string | null {
   if (!VALID_TYPE2.has(type2)) {
     return 'Tip variantă/barem invalid';
   }
-  if (file.type !== 'application/pdf') {
-    return 'Fișierul trebuie să fie PDF';
-  }
   if (file.size > MAX_FILE_BYTES) {
     return 'Fișierul depășește limita de 20 MB';
+  }
+  if (!(await isPdfFile(file))) {
+    return 'Fișierul trebuie să fie PDF';
   }
 
   if (page === 'bac') {

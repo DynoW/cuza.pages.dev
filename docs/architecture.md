@@ -95,11 +95,11 @@ them. Successful re-uploads are idempotent.
 
 ## Automation
 
-| Job                | Where                         | Purpose                                        |
-| ------------------ | ----------------------------- | ---------------------------------------------- |
-| `ci.yml`           | GitHub, push / PR             | format, lint, type-check, build, scraper tests |
-| **Workers Builds** | Cloudflare, worker changes    | install, type-check, deploy the worker         |
-| **Scrape PDFs**    | Coolify, weekdays 15:05 local | cleanup the index, scrape, upload, deploy      |
+| Job                | Where                         | Purpose                                                    |
+| ------------------ | ----------------------------- | ---------------------------------------------------------- |
+| `ci.yml`           | GitHub, push / PR             | format, lint, unit tests, type-check, build, scraper tests |
+| **Workers Builds** | Cloudflare, worker changes    | install, type-check, deploy the worker                     |
+| **Scrape PDFs**    | Coolify, weekdays 15:05 local | cleanup the index, scrape, upload, deploy                  |
 
 GitHub Actions has no scheduled workflows, so no keep-alive commit is needed.
 
@@ -125,6 +125,10 @@ Protected routes use:
 ```text
 Authorization: Bearer <base64(scraper:UPLOAD_PASSWORD)>
 ```
+
+The base64 payload is UTF-8, so a non-ASCII password works from both the browser
+form and the scraper. `/upload` sniffs the `%PDF-` signature instead of trusting
+the browser-reported `Content-Type`.
 
 ## Failure semantics
 

@@ -8,6 +8,7 @@
     "dev": "wrangler dev",
     "deploy": "wrangler deploy --minify",
     "type-check": "tsc --noEmit",
+    "test": "node --test --disable-warning=ExperimentalWarning \"tests/**/*.test.ts\"",
     "cf-typegen": "wrangler types"
   },
   "dependencies": {

@@ -1,20 +1,28 @@
 ---
 import { getCountdownConfig } from '../config/countdown';
 
-const config = getCountdownConfig() ?? {
-  title: 'Examen',
-  startDate: new Date().toISOString(),
-  endDate: new Date().toISOString(),
-};
+// Nothing to count down to: render nothing instead of a permanent "finished" card.
+const config = getCountdownConfig();
+if (!config) return;
 ---
 
 <div
   id="countdown-container"
+  data-countdown-title={config.title}
+  data-countdown-start={config.startDate}
+  data-countdown-end={config.endDate}
   class="bg-zinc-950/90 rounded-3xl py-3 px-4 text-slate-300"
 >
   <div class="flex justify-between items-center">
     <h2 id="countdown-title" class="text-lg font-bold">{config.title}</h2>
-    <button id="toggle-countdown" class="text-slate-300 hover:text-slate-100">
+    <button
+      id="toggle-countdown"
+      type="button"
+      aria-expanded="true"
+      aria-controls="countdown-content"
+      aria-label="Comută numărătoarea inversă"
+      class="text-slate-300 hover:text-slate-100"
+    >
       <span id="toggle-icon" class="cursor-pointer">▼</span>
     </button>
   </div>
@@ -71,222 +79,137 @@ const config = getCountdownConfig() ?? {
 </div>
 
 <script>
-  // --- time utils ---
-  interface TimeDifference {
-    days: number;
-    hours: number;
-    minutes: number;
-    seconds: number;
-  }
-  const calculateTimeDifference = (
-    targetTime: number,
-    currentTime: number = Date.now(),
-  ): TimeDifference => {
-    const distance = targetTime - currentTime;
-    if (distance <= 0) return { days: 0, hours: 0, minutes: 0, seconds: 0 };
-    return {
-      days: Math.floor(distance / (1000 * 60 * 60 * 24)),
-      hours: Math.floor((distance % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60)),
-      minutes: Math.floor((distance % (1000 * 60 * 60)) / (1000 * 60)),
-      seconds: Math.floor((distance % (1000 * 60)) / 1000),
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  const HOUR_MS = 60 * 60 * 1000;
+  const MINUTE_MS = 60 * 1000;
+
+  const container = document.getElementById('countdown-container');
+  const content = document.getElementById('countdown-content');
+  const toggle = document.getElementById('toggle-countdown');
+  const icon = document.getElementById('toggle-icon');
+  const titleEl = document.getElementById('countdown-title');
+  const examBox = document.getElementById('countdown-to-exam');
+  const progressBox = document.getElementById('progress-to-results');
+  const completionBox = document.getElementById('completion-message');
+  const progressBar = document.getElementById('progress-bar');
+  const daysEl = document.getElementById('days');
+  const hoursEl = document.getElementById('hours');
+  const minutesEl = document.getElementById('minutes');
+  const secondsEl = document.getElementById('seconds');
+
+  if (container && content) {
+    // The exam config arrives as data attributes, so no second script or
+    // JSON channel is needed to hand it to this module.
+    const title = container.dataset.countdownTitle ?? '';
+    const start = new Date(container.dataset.countdownStart ?? 0).getTime();
+    const end = new Date(container.dataset.countdownEnd ?? 0).getTime();
+
+    const pad = (value: number): string => String(value).padStart(2, '0');
+
+    const setText = (element: HTMLElement | null, text: string): void => {
+      if (element) element.textContent = text;
     };
-  };
-  const calculateProgress = (
-    startTime: number,
-    endTime: number,
-    currentTime: number = Date.now(),
-  ): number => {
-    if (currentTime <= startTime) return 0;
-    if (currentTime >= endTime) return 100;
-    return Math.round(
-      ((currentTime - startTime) / (endTime - startTime)) * 100,
-    );
-  };
 
-  // --- dom utils ---
-  const getElementById = (id: string): HTMLElement | null =>
-    document.getElementById(id);
-  const setElementContent = (
-    element: HTMLElement | null,
-    content: string,
-  ): void => {
-    if (element) element.textContent = content;
-  };
-  const showElement = (element: HTMLElement | null): void => {
-    if (element) {
-      element.classList.remove('hidden');
-      element.style.display = '';
-    }
-  };
-  const hideElement = (element: HTMLElement | null): void => {
-    if (element) {
-      element.classList.add('hidden');
-      element.style.display = 'none';
-    }
-  };
-  const padNumber = (num: number): string =>
-    num < 10 ? `0${num}` : num.toString();
+    const setVisible = (
+      element: HTMLElement | null,
+      visible: boolean,
+    ): void => {
+      if (!element) return;
+      element.classList.toggle('hidden', !visible);
+      element.style.display = visible ? '' : 'none';
+    };
 
-  // --- storage utils ---
-  const getStorageItem = (key: string, defaultValue: string = ''): string => {
-    if (typeof localStorage === 'undefined') return defaultValue;
-    return localStorage.getItem(key) || defaultValue;
-  };
-  const setStorageItem = (key: string, value: string): void => {
-    if (typeof localStorage !== 'undefined') localStorage.setItem(key, value);
-  };
-
-  class CountdownManager {
-    private startDate: number;
-    private endDate: number;
-    private elements: Record<string, HTMLElement | null>;
-    // Store DOM interval ID as a number to match clearInterval signature
-    private updateInterval: number | null = null;
-    private config: { title: string; startDate: string; endDate: string };
-
-    constructor(config: { title: string; startDate: string; endDate: string }) {
-      this.config = config;
-      this.startDate = new Date(config.startDate).getTime();
-      this.endDate = new Date(config.endDate).getTime();
-
-      this.elements = {
-        days: getElementById('days'),
-        hours: getElementById('hours'),
-        minutes: getElementById('minutes'),
-        seconds: getElementById('seconds'),
-        title: getElementById('countdown-title'),
-        countdownToExam: getElementById('countdown-to-exam'),
-        progressToResults: getElementById('progress-to-results'),
-        completionMessage: getElementById('completion-message'),
-        progressBar: getElementById('progress-bar'),
-        toggleButton: getElementById('toggle-countdown'),
-        toggleIcon: getElementById('toggle-icon'),
-        countdownContent: getElementById('countdown-content'),
-      };
-
-      this.init();
-    }
-
-    private init(): void {
-      this.setupToggle();
-      this.startUpdating();
-    }
-
-    private setupToggle(): void {
-      const { toggleButton, countdownContent, toggleIcon } = this.elements;
-      if (!toggleButton || !countdownContent || !toggleIcon) return;
-
-      const isCollapsed = getStorageItem('countdownCollapsed') === 'true';
-      this.setCollapseState(isCollapsed);
-
-      toggleButton.addEventListener('click', () => {
-        const isCurrentlyVisible = countdownContent.style.display !== 'none';
-        this.setCollapseState(isCurrentlyVisible);
-        setStorageItem('countdownCollapsed', isCurrentlyVisible.toString());
-      });
-    }
-
-    private setCollapseState(collapsed: boolean): void {
-      const { countdownContent, toggleIcon } = this.elements;
-      if (!countdownContent || !toggleIcon) return;
-
-      countdownContent.style.display = collapsed ? 'none' : 'block';
-      toggleIcon.textContent = collapsed ? '▲' : '▼';
-    }
-
-    private startUpdating(): void {
-      this.updateCountdown();
-      // Use window.setInterval to ensure DOM typing (number)
-      this.updateInterval = window.setInterval(
-        () => this.updateCountdown(),
-        1000,
-      );
-    }
-
-    private updateCountdown(): void {
+    const render = (): void => {
       const now = Date.now();
-      const distanceToExam = this.startDate - now;
 
-      if (distanceToExam > 0) {
-        this.showCountdownToExam();
-      } else {
-        const distanceToResults = this.endDate - now;
-        if (distanceToResults > 0) {
-          this.showProgressToResults();
-        } else {
-          this.showCompletionMessage();
+      if (now < start) {
+        setVisible(examBox, true);
+        setVisible(progressBox, false);
+        setVisible(completionBox, false);
+
+        const remaining = start - now;
+        setText(daysEl, String(Math.floor(remaining / DAY_MS)));
+        setText(hoursEl, pad(Math.floor(remaining / HOUR_MS) % 24));
+        setText(minutesEl, pad(Math.floor(remaining / MINUTE_MS) % 60));
+        setText(secondsEl, pad(Math.floor(remaining / 1000) % 60));
+        return;
+      }
+
+      if (now < end) {
+        setVisible(examBox, false);
+        setVisible(progressBox, true);
+        setVisible(completionBox, false);
+
+        const span = end - start;
+        const progress =
+          span > 0
+            ? Math.min(100, Math.round(((now - start) / span) * 100))
+            : 100;
+
+        if (progressBar) {
+          progressBar.style.width = `${progress}%`;
+          progressBar.textContent = `${progress}%`;
         }
-      }
-    }
-
-    private showCountdownToExam(): void {
-      showElement(this.elements.countdownToExam);
-      hideElement(this.elements.progressToResults);
-      hideElement(this.elements.completionMessage);
-
-      if (this.elements.title) {
-        setElementContent(this.elements.title, this.config.title);
+        return;
       }
 
-      const time = calculateTimeDifference(this.startDate);
-      setElementContent(this.elements.days, time.days.toString());
-      setElementContent(this.elements.hours, padNumber(time.hours));
-      setElementContent(this.elements.minutes, padNumber(time.minutes));
-      setElementContent(this.elements.seconds, padNumber(time.seconds));
-    }
+      setVisible(examBox, false);
+      setVisible(progressBox, false);
+      setVisible(completionBox, true);
+      setText(titleEl, `${title} | Finalizat`);
+    };
 
-    private showProgressToResults(): void {
-      hideElement(this.elements.countdownToExam);
-      showElement(this.elements.progressToResults);
-      hideElement(this.elements.completionMessage);
+    let timer: number | null = null;
 
-      if (this.elements.title) {
-        setElementContent(this.elements.title, this.config.title);
+    const startTimer = (): void => {
+      if (timer !== null) return;
+      render();
+      timer = window.setInterval(render, 1000);
+    };
+
+    const stopTimer = (): void => {
+      if (timer === null) return;
+      window.clearInterval(timer);
+      timer = null;
+    };
+
+    // Pause the 1s tick while the tab is in the background.
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) stopTimer();
+      else startTimer();
+    });
+
+    if (!document.hidden) startTimer();
+
+    // --- collapse state ---
+    const readCollapsed = (): boolean => {
+      try {
+        return localStorage.getItem('countdownCollapsed') === 'true';
+      } catch {
+        return false;
       }
+    };
 
-      const progress = calculateProgress(this.startDate, this.endDate);
-      if (this.elements.progressBar) {
-        this.elements.progressBar.style.width = `${progress}%`;
-        setElementContent(this.elements.progressBar, `${progress}%`);
+    const storeCollapsed = (collapsed: boolean): void => {
+      try {
+        localStorage.setItem('countdownCollapsed', String(collapsed));
+      } catch {
+        // storage disabled: keep the in-memory state only
       }
-    }
+    };
 
-    private showCompletionMessage(): void {
-      hideElement(this.elements.countdownToExam);
-      hideElement(this.elements.progressToResults);
-      showElement(this.elements.completionMessage);
-      setElementContent(
-        this.elements.title,
-        `${this.config.title} | Finalizat`,
-      );
-    }
+    const applyCollapsed = (collapsed: boolean): void => {
+      content.style.display = collapsed ? 'none' : '';
+      toggle?.setAttribute('aria-expanded', String(!collapsed));
+      setText(icon, collapsed ? '▲' : '▼');
+    };
 
-    public destroy(): void {
-      if (this.updateInterval !== null) {
-        // Use window.clearInterval to match number ID
-        window.clearInterval(this.updateInterval);
-        this.updateInterval = null;
-      }
-    }
+    applyCollapsed(readCollapsed());
+
+    toggle?.addEventListener('click', () => {
+      const collapsed = content.style.display !== 'none';
+      applyCollapsed(collapsed);
+      storeCollapsed(collapsed);
+    });
   }
-
-  // Initialize when DOM is ready
-  document.addEventListener('DOMContentLoaded', () => {
-    const configScript = document.querySelector(
-      'script[data-countdown-config]',
-    );
-    if (configScript) {
-      const config = JSON.parse(configScript.textContent || '{}');
-      new CountdownManager(config);
-    }
-  });
-</script>
-
-<script is:inline define:vars={{ config }}>
-  // Pass config to the main script
-  const scriptEl = document.createElement('script');
-  scriptEl.type = 'application/json';
-  scriptEl.dataset.countdownConfig = 'true';
-  scriptEl.textContent = JSON.stringify(config);
-  document.head.appendChild(scriptEl);
 </script>

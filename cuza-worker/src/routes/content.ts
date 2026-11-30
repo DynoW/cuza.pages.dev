@@ -3,6 +3,7 @@
 
 import type { Hono } from 'hono';
 import type { Bindings, FileStructure } from '../types';
+import { enforceUploadAuth } from '../lib/auth';
 import {
   extractYears,
   getIndex,
@@ -39,6 +40,11 @@ export function registerContentRoutes(app: Hono<{ Bindings: Bindings }>): void {
 
   /**
    * GET /file/:key → Serve a file from R2
+   *
+   * Caching prioritises fewer requests: a PDF is served from the browser cache
+   * for a week without touching the network. After that it revalidates (cheap
+   * 304 via the ETag) so a replaced file is still picked up, and the cached copy
+   * is kept as an offline fallback for a year.
    */
   app.get('/file/:key{.*}', async (c) => {
     const key = c.req.param('key');
@@ -50,7 +56,18 @@ export function registerContentRoutes(app: Hono<{ Bindings: Bindings }>): void {
     const headers = new Headers();
     object.writeHttpMetadata(headers);
     headers.set('etag', object.httpEtag);
-    headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+    headers.set(
+      'Cache-Control',
+      'public, max-age=604800, stale-while-revalidate=86400, stale-if-error=31536000',
+    );
+
+    const ifNoneMatch = c.req.header('If-None-Match');
+    const notModified =
+      ifNoneMatch === '*' ||
+      (ifNoneMatch?.split(',').some((tag) => tag.trim() === object.httpEtag) ??
+        false);
+
+    if (notModified) return new Response(null, { status: 304, headers });
 
     return new Response(object.body, { headers });
   });
@@ -96,9 +113,14 @@ export function registerContentRoutes(app: Hono<{ Bindings: Bindings }>): void {
   });
 
   /**
-   * GET /index — Return the full index (for debugging / migration).
+   * GET /index — Return the full index.
+   * Authenticated: this exposes every object key in the bucket and nothing in
+   * the site or the scraper reads it, so it stays a debug/migration endpoint.
    */
   app.get('/index', async (c) => {
+    const authError = await enforceUploadAuth(c);
+    if (authError) return authError;
+
     const index = await getIndex(c.env.FILES);
     return c.json(index);
   });

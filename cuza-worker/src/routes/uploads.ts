@@ -36,7 +36,7 @@ export function registerUploadRoutes(app: Hono<{ Bindings: Bindings }>): void {
       return c.text('Eroare la citirea datelor', 400);
     }
 
-    const validationError = validateFormData(formData);
+    const validationError = await validateFormData(formData);
     if (validationError) return c.text(validationError, 400);
 
     const page = formData.get('page') as string;

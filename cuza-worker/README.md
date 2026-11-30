@@ -30,9 +30,27 @@ the scheme. The scraper owns this state; the site does not read it.
 
 Auth
 
-Protected routes (`/upload`, `/upload-batch`, `/cleanup-index`, `/trigger-deploy`, `/state/seen-urls`) use:
+Protected routes (`/upload`, `/upload-batch`, `/cleanup-index`, `/trigger-deploy`, `/state/seen-urls`, `/index`) use:
 
 `Authorization: Bearer <base64(username:UPLOAD_PASSWORD)>`
+
+The payload is base64 of the UTF-8 bytes, so the password may contain
+non-ASCII characters and `:`.
+
+Upload validation
+
+`/upload` sniffs the `%PDF-` signature in the first 1 KB instead of trusting the
+`Content-Type` the browser reports, so a real PDF sent as
+`application/octet-stream` is accepted and a renamed non-PDF is rejected.
+
+File serving
+
+`GET /file/:key` streams the PDF from R2 and answers `304 Not Modified` for a
+matching `If-None-Match`. It sends
+`Cache-Control: public, max-age=604800, stale-while-revalidate=86400, stale-if-error=31536000`,
+so a PDF is served from the browser cache for a week without any request, then
+revalidated (cheap 304) so a replaced file is picked up, and the cached copy is
+kept as an offline fallback for a year.
 
 Deploy trigger
 
@@ -45,6 +63,7 @@ Check and deploy
 
 ```txt
 pnpm run type-check
+pnpm run test
 pnpm run deploy
 ```
 

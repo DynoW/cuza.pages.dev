@@ -1,14 +1,18 @@
 {
-  "name": "mate-fizica",
-  "description": "Archive bac",
+  "name": "cuza-pages",
+  "description": "CuzaPages — open-source archive of Romanian baccalaureate and UPB admission papers",
   "version": "1.0.0",
   "homepage": "https://cuza.pages.dev",
   "license": "AGPL-3.0-only",
   "type": "module",
+  "engines": {
+    "node": ">=22.18.0"
+  },
   "scripts": {
     "dev": "astro dev --host",
     "build": "astro build",
     "preview": "astro preview --host",
+    "test": "node --test --disable-warning=ExperimentalWarning \"tests/**/*.test.ts\" \"cuza-worker/tests/**/*.test.ts\"",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "eslint .",

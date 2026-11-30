@@ -46,7 +46,7 @@ Start with [`docs/architecture.md`](docs/architecture.md) for the data flow and
 
 ### Prerequisites
 
-- [Node.js](https://nodejs.org) 22+
+- [Node.js](https://nodejs.org) 22.18+
 - [pnpm](https://pnpm.io) 11+
 
 ### Install & run locally
@@ -57,6 +57,17 @@ pnpm dev
 ```
 
 The site will be available at `http://localhost:4321`.
+
+### Tests
+
+```bash
+pnpm test
+```
+
+Unit tests cover the pure helpers in `src/config/` and `cuza-worker/src/lib/`
+(path resolution, index pruning, seen-URL state, labels, SEO). They use Node's
+built-in test runner and TypeScript type stripping, so no test dependency is
+installed.
 
 ### Build for production
 

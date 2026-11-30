@@ -4,12 +4,29 @@
 import type { Context } from 'hono';
 import type { Bindings } from '../types';
 
+/**
+ * Decode the base64 payload as UTF-8.
+ *
+ * `atob` returns a binary string, so a password with non-ASCII characters used
+ * to be compared byte-for-byte against the secret and never matched. Both
+ * clients send UTF-8 bytes (the browser via TextEncoder, the scraper via
+ * `str.encode("utf-8")`), so decoding the same way makes any password work.
+ */
+function decodeBase64Utf8(token: string): string {
+  const binary = atob(token);
+  const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+  return new TextDecoder().decode(bytes);
+}
+
 function isValidBearerAuth(authHeader: string, password: string): boolean {
   const [scheme, token] = authHeader.split(' ');
   if (!scheme || scheme.toLowerCase() !== 'bearer' || !token) return false;
   try {
-    const [, pwd] = atob(token).split(':');
-    return pwd === password;
+    const decoded = decodeBase64Utf8(token);
+    // Split on the first colon only, so a password may contain ':'.
+    const separator = decoded.indexOf(':');
+    if (separator === -1) return false;
+    return decoded.slice(separator + 1) === password;
   } catch {
     return false;
   }

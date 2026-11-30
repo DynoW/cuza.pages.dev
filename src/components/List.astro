@@ -175,6 +175,7 @@ const sortedEntries = entries
                       <div
                         class={`${cx}-text flex items-center cursor-pointer folder-toggle hover:opacity-80`}
                         data-folder-id={folderId}
+                        data-folder-key={key}
                         data-folder-type={isYear ? 'year' : 'folder'}
                         data-depth={depth}
                         data-expanded={shouldBeExpanded ? 'true' : 'false'}
@@ -320,7 +321,8 @@ const sortedEntries = entries
           const isYear = toggle.getAttribute('data-folder-type') === 'year';
           const isTopLevelYear =
             isYear && toggle.getAttribute('data-depth') === '0';
-          const isBac = toggle.textContent === 'bac';
+          const isBac =
+            (toggle.dataset.folderKey ?? '').toLowerCase() === 'bac';
           const open =
             mode === 'all' ||
             (mode === 'years' && isTopLevelYear) ||

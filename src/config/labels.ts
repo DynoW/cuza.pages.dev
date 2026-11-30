@@ -93,7 +93,7 @@ function extractProfile(key: string): string | null {
 
 export function formatFileName(key: string): string {
   const fizicaMatch = key.match(
-    /^E_d_fizica_([A-Za-z\u00C0-\u024F]+)_(\d{4})(?:_(\d+))?_(var|bar)\.pdf$/i,
+    /^E_d_fizica_([A-Za-z\u00C0-\u024F-]+)_(\d{4})(?:_(\d+))?_(var|bar)\.pdf$/i,
   );
   if (fizicaMatch) {
     const location = fizicaMatch[1];

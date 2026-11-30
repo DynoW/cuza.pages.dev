@@ -1,4 +1,4 @@
-import { getDisplayName } from './labels';
+import { getDisplayName } from './labels.ts';
 
 export interface PageMeta {
   title: string;
@@ -124,7 +124,9 @@ export function getBreadcrumbs(
   if (isHome) return [HOME_CRUMB];
 
   const crumbName =
-    page === 'BAC' ? subjectLabel : `${subjectLabel} - ${pageLabel}`;
+    page.toLowerCase() === 'bac'
+      ? subjectLabel
+      : `${subjectLabel} - ${pageLabel}`;
 
   return [
     HOME_CRUMB,
