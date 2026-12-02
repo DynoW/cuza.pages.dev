@@ -30,9 +30,11 @@ the scheme. The scraper owns this state; the site does not read it.
 
 Auth
 
-Protected routes (`/upload`, `/upload-batch`, `/cleanup-index`, `/trigger-deploy`, `/state/seen-urls`, `/index`) use:
+Protected routes (`/upload`, `/upload-batch`, `/cleanup-index`, `/trigger-deploy`, `/state/seen-urls`) use:
 
 `Authorization: Bearer <base64(username:UPLOAD_PASSWORD)>`
+
+`GET /index` is public: it returns the same keys that `/file` already serves.
 
 The payload is base64 of the UTF-8 bytes, so the password may contain
 non-ASCII characters and `:`.

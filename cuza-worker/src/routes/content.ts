@@ -3,7 +3,6 @@
 
 import type { Hono } from 'hono';
 import type { Bindings, FileStructure } from '../types';
-import { enforceUploadAuth } from '../lib/auth';
 import {
   extractYears,
   getIndex,
@@ -114,13 +113,11 @@ export function registerContentRoutes(app: Hono<{ Bindings: Bindings }>): void {
 
   /**
    * GET /index — Return the full index.
-   * Authenticated: this exposes every object key in the bucket and nothing in
-   * the site or the scraper reads it, so it stays a debug/migration endpoint.
+   * Public: it only contains keys of files that are already served by /file,
+   * and llms.txt advertises it as a public read-only endpoint. Writes stay
+   * behind upload auth.
    */
   app.get('/index', async (c) => {
-    const authError = await enforceUploadAuth(c);
-    if (authError) return authError;
-
     const index = await getIndex(c.env.FILES);
     return c.json(index);
   });
