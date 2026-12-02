@@ -21,7 +21,7 @@
     "astro": "astro"
   },
   "dependencies": {
-    "@astrojs/react": "^6.0.1",
+    "@astrojs/react": "^7.1.9",
     "@astrojs/sitemap": "^3.7.3",
     "@excalidraw/excalidraw": "^0.18.1",
     "@playform/compress": "^0.2.3",
