@@ -14,7 +14,9 @@ if (!config) return;
   class="bg-zinc-950/90 rounded-3xl py-3 px-4 text-slate-300"
 >
   <div class="flex justify-between items-center">
-    <h2 id="countdown-title" class="text-lg font-bold">{config.title}</h2>
+    <h2 id="countdown-title" class="text-lg font-bold">
+      {config.title}
+    </h2>
     <button
       id="toggle-countdown"
       type="button"
@@ -23,7 +25,9 @@ if (!config) return;
       aria-label="Comută numărătoarea inversă"
       class="text-slate-300 hover:text-slate-100"
     >
-      <span id="toggle-icon" class="cursor-pointer">▼</span>
+      <span id="toggle-icon" class="cursor-pointer">
+        ▼
+      </span>
     </button>
   </div>
 
@@ -31,9 +35,7 @@ if (!config) return;
     <!-- Countdown timer until exam -->
     <div id="countdown-to-exam">
       <p class="text-sm font-semibold mb-2 mt-1">Timp rămas până la examen:</p>
-      <div
-        class="grid grid-cols-4 gap-2 text-center text-lg md:text-xl font-bold"
-      >
+      <div class="grid grid-cols-4 gap-2 text-center text-lg md:text-xl font-bold">
         <div class="bg-neutral-800/90 rounded-lg p-1 flex-1 min-w-0">
           <span id="days">--</span>
           <span class="text-xs block text-center">Zile</span>
@@ -60,17 +62,14 @@ if (!config) return;
           id="progress-bar"
           class="bg-blue-600 h-5 rounded-full text-xs text-center leading-5 text-slate-200 transition-all duration-300"
           style="width: 0%"
-        >
-        </div>
+        ></div>
       </div>
     </div>
 
     <!-- Completion message -->
     <div id="completion-message" class="hidden">
       <div class="w-full bg-[rgba(30,33,36,.9)] rounded-full h-5 mb-2">
-        <div
-          class="bg-green-600 h-5 rounded-full text-xs text-center leading-5 text-slate-200 w-full"
-        >
+        <div class="bg-green-600 h-5 rounded-full text-xs text-center leading-5 text-slate-200 w-full">
           Completed
         </div>
       </div>
