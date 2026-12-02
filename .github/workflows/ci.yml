@@ -6,6 +6,9 @@ name: CI
 on:
   push:
   pull_request:
+  # Dispatched by format-dependabot.yml: commits it pushes with GITHUB_TOKEN
+  # do not trigger a pull_request run, so it re-runs CI explicitly.
+  workflow_dispatch:
 
 permissions:
   contents: read

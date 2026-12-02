@@ -4,18 +4,32 @@ updates:
     directory: /
     schedule:
       interval: weekly
-    open-pull-requests-limit: 5
+    # Every npm PR rewrites pnpm-lock.yaml, so only one can merge cleanly at a
+    # time. Grouping keeps the queue short enough to merge serially.
+    open-pull-requests-limit: 10
+    cooldown:
+      default-days: 3
     groups:
       minor-and-patch:
         update-types:
           - minor
           - patch
+      # Tooling majors (eslint, prettier, vite, typescript) are low-risk and
+      # noisy on their own; runtime majors (astro, react, hono) stay separate.
+      major-dev-tooling:
+        dependency-type: development
+        update-types:
+          - major
 
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    groups:
+      actions:
+        patterns:
+          - '*'
 
   - package-ecosystem: pip
     directory: /web-scraper

@@ -1,0 +1,70 @@
+name: Format dependabot PR
+
+# Formatter bumps (prettier, prettier-plugin-astro) change how existing files
+# are printed, which makes the `format:check` step in ci.yml fail before lint,
+# type-check or build ever run. Apply the formatter on Dependabot branches so
+# the reformat commit lands on the PR instead of blocking it.
+#
+# Only runs for Dependabot PRs; human PRs keep the plain format:check gate.
+
+on:
+  pull_request:
+    paths:
+      - package.json
+      - pnpm-lock.yaml
+      - cuza-worker/package.json
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: format-dependabot-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  format:
+    name: Apply formatter
+    if: github.actor == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.head_ref }}
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          run_install: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: '.node-version'
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Apply formatter
+        run: pnpm format
+
+      # Commits pushed with GITHUB_TOKEN do not trigger workflows, so dispatch
+      # CI explicitly for the new head. `gh` is preinstalled on the runner.
+      - name: Commit and re-run CI
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BRANCH: ${{ github.head_ref }}
+        run: |
+          if git diff --quiet; then
+            echo "Already formatted; nothing to do."
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -am 'chore: apply formatter'
+          git push
+          gh workflow run ci.yml --ref "$BRANCH"

@@ -65,10 +65,10 @@ importers:
         specifier: ^3.2.3
         version: 3.2.3(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(@typescript-eslint/parser@8.74.0(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@6.0.3))(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)
       prettier:
-        specifier: ^3.10.1
+        specifier: 3.10.1
         version: 3.10.1
       prettier-plugin-astro:
-        specifier: ^1.1.2
+        specifier: 1.1.2
         version: 1.1.2(prettier@3.10.1)
       typescript:
         specifier: ^6.0.3

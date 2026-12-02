@@ -38,3 +38,6 @@ pnpm-debug.log*
 web-scraper/temp/
 web-scraper/.cache/
 web-scraper/files*
+
+# local API dumps (the canonical copy lives in R2 as recent-changes.json)
+/recent.json
