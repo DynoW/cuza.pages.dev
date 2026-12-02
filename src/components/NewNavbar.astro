@@ -54,11 +54,9 @@ function isPageActive(subject: string, page: string): boolean {
     class="fixed top-8 right-4 z-100 flex flex-col justify-center items-center gap-1.5 w-12 h-12 p-2 bg-[rgba(10,13,16,0.95)] border border-white/15 rounded-xl cursor-pointer transition-all duration-300 backdrop-blur-lg lg:hidden hover:scale-105 hover:border-[rgba(214,248,122,0.4)] hover:bg-[rgba(10,13,16,0.98)] active:scale-95"
     type="button"
   >
-    {
-      [1, 2, 3].map(() => (
-        <span class="block w-6 h-[2.5px] bg-[#e6edff] rounded-sm transition-all duration-300" />
-      ))
-    }
+    {[1, 2, 3].map(() => (
+      <span class="block w-6 h-[2.5px] bg-[#e6edff] rounded-sm transition-all duration-300" />
+    ))}
   </button>
 
   <!-- Mobile overlay -->
@@ -66,8 +64,7 @@ function isPageActive(subject: string, page: string): boolean {
     id="mobile-overlay"
     class="fixed inset-0 bg-black/70 opacity-0 pointer-events-none transition-opacity duration-200 z-98 lg:hidden"
     aria-hidden="true"
-  >
-  </div>
+  ></div>
 
   <!-- Side Navigation -->
   <div
@@ -76,12 +73,8 @@ function isPageActive(subject: string, page: string): boolean {
     aria-label="Navigare principală"
   >
     <!-- Brand Header -->
-    <div
-      class="flex items-center justify-between px-4 py-5 border-b border-white/8 shrink-0"
-    >
-      <div
-        class="flex items-center gap-3 no-underline text-[#e6edff] transition-opacity duration-300 hover:opacity-90"
-      >
+    <div class="flex items-center justify-between px-4 py-5 border-b border-white/8 shrink-0">
+      <div class="flex items-center gap-3 no-underline text-[#e6edff] transition-opacity duration-300 hover:opacity-90">
         <a
           href="https://analytics.my-lab.ro/share/u4GWd3Xa6oPRIZJt"
           class="focus:outline-hidden shrink-0"
@@ -107,9 +100,8 @@ function isPageActive(subject: string, page: string): boolean {
             class="font-bold italic text-xl xl:text-3xl m-0 text-[#e6edff] leading-none relative"
             id="page-title"
           >
-            Cuza<span class="text-lg">.</span>Pages<span class="text-lg"
-              >.dev</span
-            >
+            Cuza<span class="text-lg">.</span>Pages
+            <span class="text-lg">.dev</span>
           </span>
           <span class="text-blue-300 text-xs xl:text-sm font-normal">
             Resurse educaționale gratuite
@@ -131,73 +123,69 @@ function isPageActive(subject: string, page: string): boolean {
     <!-- Navigation List -->
     <nav class="flex-1 overflow-y-auto overflow-x-hidden px-2 py-3">
       <ul class="list-none m-0 p-0 flex flex-col gap-1">
-        {
-          navEntries.map(([subject, pages]: [string, string[]]) => {
-            const dropdownId = `dropdown-${subject}`;
-            const hasDropdown = pages.length > 1;
+        {navEntries.map(([subject, pages]: [string, string[]]) => {
+          const dropdownId = `dropdown-${subject}`;
+          const hasDropdown = pages.length > 1;
 
-            return (
-              <li class="relative">
-                {hasDropdown ? (
-                  <>
-                    <button
-                      type="button"
-                      class={`nav-link ${isSubjectActive(subject) ? 'active' : ''}`}
-                      aria-expanded={
-                        isSubjectActive(subject) ? 'true' : 'false'
-                      }
-                      aria-controls={dropdownId}
-                      data-nav-trigger
-                      data-subject={subject}
-                    >
-                      <span class="flex-1">{getDisplayName(subject)}</span>
-                      <svg
-                        class="chevron transition-transform duration-300 ease-in-out shrink-0 opacity-70"
-                        width="16"
-                        height="16"
-                        viewBox="0 0 16 16"
-                        fill="none"
-                      >
-                        <path
-                          d="M6 4L10 8L6 12"
-                          stroke="currentColor"
-                          stroke-width="2"
-                          stroke-linecap="round"
-                          stroke-linejoin="round"
-                        />
-                      </svg>
-                    </button>
-                    <div
-                      class={`submenu ${isSubjectActive(subject) ? 'open' : ''}`}
-                      id={dropdownId}
-                      data-dropdown={subject}
-                    >
-                      <div class="min-h-0">
-                        {pages.map((page: string) => (
-                          <a
-                            class={`submenu-link ${isPageActive(subject, page) ? 'active' : ''}`}
-                            href={getNavUrl(subject, page)}
-                            data-nav-link
-                          >
-                            {getDisplayName(page)}
-                          </a>
-                        ))}
-                      </div>
-                    </div>
-                  </>
-                ) : (
-                  <a
+          return (
+            <li class="relative">
+              {hasDropdown ? (
+                <>
+                  <button
+                    type="button"
                     class={`nav-link ${isSubjectActive(subject) ? 'active' : ''}`}
-                    href={getNavUrl(subject, pages[0])}
-                    data-nav-link
+                    aria-expanded={isSubjectActive(subject) ? 'true' : 'false'}
+                    aria-controls={dropdownId}
+                    data-nav-trigger
+                    data-subject={subject}
                   >
                     <span class="flex-1">{getDisplayName(subject)}</span>
-                  </a>
-                )}
-              </li>
-            );
-          })
-        }
+                    <svg
+                      class="chevron transition-transform duration-300 ease-in-out shrink-0 opacity-70"
+                      width="16"
+                      height="16"
+                      viewBox="0 0 16 16"
+                      fill="none"
+                    >
+                      <path
+                        d="M6 4L10 8L6 12"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      />
+                    </svg>
+                  </button>
+                  <div
+                    class={`submenu ${isSubjectActive(subject) ? 'open' : ''}`}
+                    id={dropdownId}
+                    data-dropdown={subject}
+                  >
+                    <div class="min-h-0">
+                      {pages.map((page: string) => (
+                        <a
+                          class={`submenu-link ${isPageActive(subject, page) ? 'active' : ''}`}
+                          href={getNavUrl(subject, page)}
+                          data-nav-link
+                        >
+                          {getDisplayName(page)}
+                        </a>
+                      ))}
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <a
+                  class={`nav-link ${isSubjectActive(subject) ? 'active' : ''}`}
+                  href={getNavUrl(subject, pages[0])}
+                  data-nav-link
+                >
+                  <span class="flex-1">{getDisplayName(subject)}</span>
+                </a>
+              )}
+            </li>
+          );
+        })}
       </ul>
     </nav>
     <SiteLinks wrapperClass="lg:hidden mb-4" />

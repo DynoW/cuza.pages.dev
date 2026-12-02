@@ -209,93 +209,89 @@ if (isWinterTheme) {
         url: 'https://laicuza.ro',
       })}
     />
-    {
-      breadcrumbs && (
-        <>
-          <script
-            is:inline
-            type="application/ld+json"
-            set:html={JSON.stringify({
-              '@context': 'https://schema.org',
-              '@type': 'BreadcrumbList',
+    {breadcrumbs && (
+      <>
+        <script
+          is:inline
+          type="application/ld+json"
+          set:html={JSON.stringify({
+            '@context': 'https://schema.org',
+            '@type': 'BreadcrumbList',
+            '@id': 'https://cuza.pages.dev/#breadcrumb',
+            itemListElement: breadcrumbs.map(
+              (crumb: { name: string; url?: string }, index: number) => ({
+                '@type': 'ListItem',
+                position: index + 1,
+                name: crumb.name,
+                ...(crumb.url ? { item: crumb.url } : {}),
+              }),
+            ),
+          })}
+        />
+        <script
+          is:inline
+          type="application/ld+json"
+          set:html={JSON.stringify({
+            '@context': 'https://schema.org',
+            '@type': 'WebPage',
+            '@id': canonicalUrl || Astro.url.href,
+            name: title,
+            description: description,
+            url: canonicalUrl || Astro.url.href,
+            inLanguage: 'ro',
+            isPartOf: {
+              '@id': 'https://cuza.pages.dev/#website',
+            },
+            breadcrumb: {
               '@id': 'https://cuza.pages.dev/#breadcrumb',
-              itemListElement: breadcrumbs.map(
-                (crumb: { name: string; url?: string }, index: number) => ({
-                  '@type': 'ListItem',
-                  position: index + 1,
-                  name: crumb.name,
-                  ...(crumb.url ? { item: crumb.url } : {}),
-                }),
-              ),
-            })}
+            },
+            ...(collectionJsonLd
+              ? {
+                  mainEntity: { '@id': 'https://cuza.pages.dev/#collection' },
+                }
+              : {}),
+          })}
+        />
+        {collectionJsonLd && (
+          <script
+            is:inline
+            type="application/ld+json"
+            set:html={JSON.stringify(collectionJsonLd)}
           />
+        )}
+        {course && (
           <script
             is:inline
             type="application/ld+json"
             set:html={JSON.stringify({
               '@context': 'https://schema.org',
-              '@type': 'WebPage',
-              '@id': canonicalUrl || Astro.url.href,
-              name: title,
-              description: description,
+              '@type': 'Course',
+              name: title.replace(/\s*\|\s*CuzaPages$/, ''),
               url: canonicalUrl || Astro.url.href,
+              description,
+              provider: { '@id': 'https://cuza.pages.dev/#organization' },
               inLanguage: 'ro',
-              isPartOf: {
-                '@id': 'https://cuza.pages.dev/#website',
-              },
-              breadcrumb: {
-                '@id': 'https://cuza.pages.dev/#breadcrumb',
-              },
-              ...(collectionJsonLd
-                ? {
-                    mainEntity: { '@id': 'https://cuza.pages.dev/#collection' },
-                  }
-                : {}),
             })}
           />
-          {collectionJsonLd && (
-            <script
-              is:inline
-              type="application/ld+json"
-              set:html={JSON.stringify(collectionJsonLd)}
-            />
-          )}
-          {course && (
-            <script
-              is:inline
-              type="application/ld+json"
-              set:html={JSON.stringify({
-                '@context': 'https://schema.org',
-                '@type': 'Course',
-                name: title.replace(/\s*\|\s*CuzaPages$/, ''),
-                url: canonicalUrl || Astro.url.href,
-                description,
-                provider: { '@id': 'https://cuza.pages.dev/#organization' },
-                inLanguage: 'ro',
-              })}
-            />
-          )}
-        </>
-      )
-    }
+        )}
+      </>
+    )}
     {/* Excalidraw asset path */}
     <script is:inline>
       window.EXCALIDRAW_ASSET_PATH = '/assets';
     </script>
 
-    {
-      import.meta.env.PROD ? (
-        <>
-          {/* Umami tag */}
-          <script
-            is:inline
-            defer
-            src="https://analytics.my-lab.ro/script.js"
-            data-website-id="a83c7c53-4f0a-4244-9c79-4166e0d67ad9"
-          />
-        </>
-      ) : null
-    }
+    {import.meta.env.PROD ? (
+      <>
+        {/* Umami tag */}
+        <script
+          is:inline
+          defer
+          src="https://analytics.my-lab.ro/script.js"
+          data-website-id="a83c7c53-4f0a-4244-9c79-4166e0d67ad9"
+        />
+      </>
+    ) : null}
   </head>
   <body
     class={`font-sans overflow-x-hidden relative min-h-svh p-0${backgroundImage ? ' backgroundImage' : ''}${bodyClass ? ` ${bodyClass}` : ''}`}
@@ -304,18 +300,17 @@ if (isWinterTheme) {
     <a
       href="#main-content"
       class="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 focus:z-50 focus:bg-white focus:text-slate-900 focus:p-3 focus:rounded-lg"
-      >Sari la conținut</a
     >
+      Sari la conținut
+    </a>
     <slot />
-    {
-      isSpringTheme && (
-        <>
-          <div class="clouds" />
-          <div class="bunny" />
-          <div class="grass" />
-        </>
-      )
-    }
+    {isSpringTheme && (
+      <>
+        <div class="clouds" />
+        <div class="bunny" />
+        <div class="grass" />
+      </>
+    )}
     <div class="fixed bottom-10 right-4">
       <button
         id="scrollToTop"
@@ -340,14 +335,10 @@ if (isWinterTheme) {
         });
       </script>
     </div>
-    {
-      import.meta.env.PROD && (
-        <script is:inline>
-          if ('serviceWorker' in navigator)
-          navigator.serviceWorker.register('/sw.js')
-        </script>
-      )
-    }
+    {import.meta.env.PROD && <script is:inline>
+      if ('serviceWorker' in navigator)
+        navigator.serviceWorker.register('/sw.js');
+    </script>}
     <script>
       // Build-time season picks initial theme, then client-side corrects stale builds.
       const backgroundImageElement = document.querySelector('.backgroundImage');
