@@ -20,6 +20,13 @@ updates:
         dependency-type: development
         update-types:
           - major
+    ignore:
+      # TS 7 is the native compiler and typescript-eslint cannot load it yet
+      # (typescript-eslint#10940), which crashes `pnpm lint`. Drop this ignore
+      # once the parser supports TS 7.
+      - dependency-name: 'typescript'
+        update-types:
+          - version-update:semver-major
 
   - package-ecosystem: github-actions
     directory: /
