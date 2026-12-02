@@ -10,6 +10,8 @@ node_modules/
 # package manager local stores/caches
 .pnpm-store/
 .npm-cache/
+.home/
+.pnpm-home/
 
 # python
 venv/
