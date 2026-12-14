@@ -49,6 +49,8 @@ export function registerUploadRoutes(app: Hono<{ Bindings: Bindings }>): void {
     const county = formData.get('county') as string | null;
     const local = formData.get('local') as string | null;
     const type2 = formData.get('type2') as string;
+    const overwriteRaw = formData.get('overwrite') as string | null;
+    const overwrite = overwriteRaw === 'on' || overwriteRaw === 'true';
     const file = formData.get('file') as unknown as File;
 
     const { r2Key } = generateUploadPath({
@@ -62,6 +64,13 @@ export function registerUploadRoutes(app: Hono<{ Bindings: Bindings }>): void {
       local,
       type2,
     });
+
+    if (!overwrite) {
+      const existing = await c.env.FILES.head(r2Key);
+      if (existing) {
+        return c.text(`Fișierul există deja: ${r2Key.split('/').at(-1)}`, 409);
+      }
+    }
 
     await c.env.FILES.put(r2Key, file, {
       httpMetadata: { contentType: 'application/pdf' },

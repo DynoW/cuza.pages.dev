@@ -16,6 +16,14 @@ export function createFakeBucket(options: FakeBucketOptions = {}): FakeBucket {
   const store = new Map<string, string>(Object.entries(options.objects ?? {}));
 
   const bucket = {
+    head(key: string) {
+      if (!store.has(key)) return Promise.resolve(null);
+      return Promise.resolve({
+        key,
+        httpEtag: `"${key}"`,
+      });
+    },
+
     get(key: string) {
       const value = store.get(key);
       if (value === undefined) return Promise.resolve(null);

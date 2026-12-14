@@ -337,6 +337,8 @@ const isUploadEnabled = !!workerUrl;
       simulation: string,
       title?: string,
     ): void {
+      const localInput = localField?.querySelector('input');
+
       if (page === 'bac') {
         setField(titleField, true);
         const showVariant = title ? VARIANT_TITLES.has(title) : false;
@@ -345,6 +347,7 @@ const isUploadEnabled = !!workerUrl;
         setField(simulationField, false);
         setField(countyField, false);
         setField(localField, false);
+        localInput?.removeAttribute('required');
         return;
       }
 
@@ -357,16 +360,20 @@ const isUploadEnabled = !!workerUrl;
       if (simulation === 'judetene') {
         setField(countyField, true);
         setField(localField, false);
+        localInput?.removeAttribute('required');
       } else {
         setField(countyField, false);
         setField(localField, true);
-        localField?.querySelector('input')?.setAttribute('required', 'true');
+        localInput?.setAttribute('required', 'true');
       }
     }
 
     document.addEventListener('DOMContentLoaded', () => {
       if (yearInput && !yearInput.value) {
-        yearInput.value = new Date().getFullYear().toString();
+        const now = new Date();
+        const examYear =
+          now.getMonth() >= 8 ? now.getFullYear() + 1 : now.getFullYear();
+        yearInput.value = examYear.toString();
       }
       if (type2Toggle && type2Input) {
         type2Input.value = type2Toggle.checked ? 'bar' : 'var';
@@ -481,17 +488,38 @@ const isUploadEnabled = !!workerUrl;
 
         const baseUrl = import.meta.env.PUBLIC_WORKER_URL.replace(/\/$/, '');
 
-        try {
-          const res = await fetch(baseUrl + '/upload', {
+        const postUpload = () =>
+          fetch(baseUrl + '/upload', {
             method: 'POST',
             headers: { Authorization: auth },
             body: formData,
           });
+
+        try {
+          let res = await postUpload();
+          if (res.status === 409) {
+            const conflictMsg = (await res.text()).trim();
+            const confirmed = window.confirm(
+              `${conflictMsg}\n\nVrei să suprascrii fișierul existent?`,
+            );
+            if (!confirmed) {
+              messageDiv.textContent = `Încărcare anulată (${conflictMsg}).`;
+              messageDiv.className = 'text-yellow-700';
+              return;
+            }
+            formData.set('overwrite', 'true');
+            messageDiv.textContent = 'Se suprascrie...';
+            messageDiv.className = 'text-blue-500';
+            res = await postUpload();
+          }
+
+          const responseText = (await res.text()).trim();
           if (res.ok) {
-            messageDiv.textContent = 'Fișierul a fost încărcat cu succes!';
+            messageDiv.textContent =
+              responseText || 'Fișierul a fost încărcat cu succes!';
             messageDiv.className = 'text-green-500';
           } else {
-            messageDiv.textContent = 'Eroare: ' + (await res.text());
+            messageDiv.textContent = 'Eroare: ' + responseText;
             messageDiv.className = 'text-red-500';
           }
         } catch {
