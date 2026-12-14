@@ -64,6 +64,7 @@ const isUploadEnabled = !!workerUrl;
             type="number"
             id="year"
             name="year"
+            autocomplete="off"
             required
             class="w-20 p-2 border border-gray-300 rounded"
           />
@@ -368,17 +369,24 @@ const isUploadEnabled = !!workerUrl;
       }
     }
 
+    const setDefaultYear = (): void => {
+      if (!yearInput) return;
+      const now = new Date();
+      const examYear =
+        now.getMonth() >= 8 ? now.getFullYear() + 1 : now.getFullYear();
+      yearInput.value = examYear.toString();
+    };
+
     document.addEventListener('DOMContentLoaded', () => {
-      if (yearInput && !yearInput.value) {
-        const now = new Date();
-        const examYear =
-          now.getMonth() >= 8 ? now.getFullYear() + 1 : now.getFullYear();
-        yearInput.value = examYear.toString();
-      }
+      setDefaultYear();
       if (type2Toggle && type2Input) {
         type2Input.value = type2Toggle.checked ? 'bar' : 'var';
       }
       toggleFields(page, simulation, title);
+    });
+
+    window.addEventListener('pageshow', (e: PageTransitionEvent) => {
+      if (e.persisted) setDefaultYear();
     });
 
     pageSelect?.addEventListener('change', (e: Event) => {
