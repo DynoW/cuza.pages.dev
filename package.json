@@ -22,13 +22,13 @@
   },
   "dependencies": {
     "@astrojs/react": "^7.1.10",
-    "@astrojs/sitemap": "^3.7.7",
+    "@astrojs/sitemap": "^3.7.8",
     "@excalidraw/excalidraw": "^0.18.1",
     "@playform/compress": "^0.2.6",
     "@tailwindcss/vite": "^4.3.5",
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "astro": "^7.5.0",
+    "astro": "^7.5.2",
     "astro-seo": "^1.2.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -36,13 +36,13 @@
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
-    "@typescript-eslint/parser": "^8.75.0",
-    "eslint": "^10.16.0",
+    "@typescript-eslint/parser": "^8.76.0",
+    "eslint": "^10.17.0",
     "eslint-plugin-astro": "^3.2.3",
-    "prettier": "3.10.2",
+    "prettier": "3.10.3",
     "prettier-plugin-astro": "1.1.2",
     "typescript": "^6.0.3",
-    "vite": "^8.4.2"
+    "vite": "^8.4.4"
   },
   "packageManager": "pnpm@11.24.0"
 }
